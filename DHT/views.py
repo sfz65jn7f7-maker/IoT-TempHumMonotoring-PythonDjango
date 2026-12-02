@@ -1,15 +1,15 @@
 from django.http import HttpResponse
 from django.shortcuts import render
-from django.core.mail import send_mail
 from django.conf import settings
 from rest_framework.decorators import api_view
 from rest_framework import generics
 from rest_framework.response import Response
+import paho.mqtt.publish as publish
 
 from .models import Dht11
 from .serializers import DHT11serialize
+from .alertes import verifier_alerte
 
-import telebot
 
 def test(request):
     return HttpResponse("je suis lotfi")
@@ -17,6 +17,7 @@ def test(request):
 
 def dashboard(request):
     return render(request, 'DHT/dashboard.html')
+
 
 def temperature_page(request):
     return render(request, 'DHT/temperature.html')
@@ -43,26 +44,23 @@ class Dhtviews(generics.CreateAPIView):
 
     def perform_create(self, serializer):
         data = serializer.save()
-        temperature = data.temp
+        verifier_alerte(data.temp)
 
-        if temperature > 25:
-            message = f"Alerte ! Temperature = {temperature} °C"
 
-            try:
-                send_mail(
-                    subject="Alerte Temperature",
-                    message=message,
-                    from_email=settings.EMAIL_HOST_USER,
-                    recipient_list=["lotfi.ai8627@gmail.com"],
-                    fail_silently=False
-                )
-                print(">>> Mail envoye", flush=True)
-            except Exception as e:
-                print(">>> ERREUR MAIL :", repr(e), flush=True)
-
-            try:
-                bot = telebot.TeleBot(settings.TELEGRAM_TOKEN)
-                bot.send_message(settings.TELEGRAM_CHAT_ID, message)
-                print(">>> Telegram envoye", flush=True)
-            except Exception as e:
-                print(">>> ERREUR TELEGRAM :", repr(e), flush=True)
+@api_view(['POST'])
+def led(request):
+    etat = str(request.data.get('state', '')).upper()
+    if etat not in ('ON', 'OFF'):
+        return Response({'error': 'state doit etre ON ou OFF'}, status=400)
+    try:
+        publish.single(
+            settings.MQTT_TOPIC_LED,
+            payload=etat,
+            hostname=settings.MQTT_HOST,
+            port=settings.MQTT_PORT,
+            qos=1,
+            retain=True,
+        )
+    except Exception:
+        return Response({'error': 'Broker MQTT injoignable'}, status=503)
+    return Response({'topic': settings.MQTT_TOPIC_LED, 'etat': etat})
