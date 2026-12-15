@@ -1,0 +1,20 @@
+<div class="outils">
+  <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+  <span class="espace"></span>
+  <button class="btn" id="btnFiltrer" type="button">Filtrer</button>
+  <button class="btn" id="btnCsv" type="button">Télécharger en CSV</button>
+</div>
+
+<div class="box" id="panneau" hidden>
+  <div class="filtre">
+    <label>Du <input type="datetime-local" id="fDebut"></label>
+    <label>Au <input type="datetime-local" id="fFin"></label>
+    <button class="btn" id="btnAppliquer" type="button">Appliquer</button>
+  </div>
+  <div class="erreur" id="msgFiltre"></div>
+</div>
+
+<div class="periode">
+  <span id="periode">Période : temps réel</span>
+  <button class="btn secondary petit" id="btnRetablir" type="button" hidden>Rétablir</button>
+</div>

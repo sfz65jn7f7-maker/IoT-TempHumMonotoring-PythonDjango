@@ -1,67 +1,67 @@
 {% extends 'DHT/base.html' %}
 {% load static %}
 {% block title %}Graphique de la température{% endblock %}
+{% block titre %}Graphique de la température{% endblock %}
 
 {% block content %}
-  <div class="topbar">
-    <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
-    <button class="btn" id="csv">Télécharger en CSV</button>
+  {% include 'DHT/_outils.html' %}
+
+  <div class="box resume">
+    <span class="gros v-temp" id="tempVal">--</span>
+    <span id="tempEtat"></span>
+    <div>
+      <div>Seuil min : <b>{{ seuil_min }} °C</b> · Seuil max : <b>{{ seuil_max }} °C</b></div>
+      <div class="petit" id="tempDate"></div>
+    </div>
   </div>
-  <h1>Graphique de la température</h1>
-  <div class="box"><canvas id="chart"></canvas></div>
+
+  <div class="box"><canvas id="chart"></canvas><div class="petit" id="info"></div></div>
   <div id="status">En attente des données...</div>
 {% endblock %}
 
 {% block scripts %}
 <script src="{% static 'DHT/chart.umd.js' %}"></script>
 <script>
-  let rows = [];
-  const seuil = (label) => ({ label: label, data: [], borderColor: '#999', borderDash: [6, 4], pointRadius: 0, fill: false });
-  const chart = new Chart(document.getElementById('chart'), {
-    type: 'line',
-    data: {
-      labels: [],
-      datasets: [
-        { label: 'Température (°C)', data: [], borderColor: '#e4572e', backgroundColor: '#e4572e22', fill: true, tension: 0.3 },
-        seuil('Seuil max'), seuil('Seuil min')
-      ]
-    },
-    options: {
-      animation: false,
-      scales: {
-        y: { min: 0, max: 50, title: { display: true, text: '°C' } },
-        x: { title: { display: true, text: 'Heure' } }
-      }
-    }
-  });
+  const SEUIL_MIN = {{ seuil_min }}, SEUIL_MAX = {{ seuil_max }};
+  const ligneSeuil = (nom) => ({ label: nom, data: [], borderColor: '#999', borderDash: [6, 4], pointRadius: 0, fill: false });
+  const chart = creerGraphique('chart', [
+    { label: 'Température (°C)', data: [], borderColor: '#e4572e', backgroundColor: '#e4572e22', fill: true, tension: 0.3, pointRadius: 2 },
+    ligneSeuil('Seuil max'), ligneSeuil('Seuil min')
+  ], '°C', 0, 50);
 
-  async function refresh() {
+  async function charger() {
     try {
-      rows = await chargerMesures();
-      if (rows.length === 0) {
-        document.getElementById('status').textContent = 'Aucune mesure reçue pour le moment';
+      const res = await fetch('/api/mesures/?' + paramsPeriode());
+      const d = await res.json();
+      if (!res.ok) { erreurFiltre(d.error); return; }
+      afficherPeriode();
+      if (d.vide) {
+        chart.data.labels = [];
+        chart.data.datasets.forEach(function (s) { s.data = []; });
+        chart.update();
+        $('tempVal').textContent = '--'; $('tempEtat').innerHTML = ''; $('tempDate').textContent = '';
+        $('info').textContent = filtre.actif ? 'Aucune mesure sur cette période.' : 'Aucune mesure reçue pour le moment.';
         return;
       }
-      const labels = rows.map(r => new Date(r.date).toLocaleTimeString());
+      const labels = etiquettes(d.points);
       chart.data.labels = labels;
-      chart.data.datasets[0].data = rows.map(r => r.temp);
-      chart.data.datasets[1].data = labels.map(() => SEUIL_MAX);
-      chart.data.datasets[2].data = labels.map(() => SEUIL_MIN);
+      chart.data.datasets[0].data = d.points.map(function (p) { return p.temp; });
+      chart.data.datasets[1].data = labels.map(function () { return SEUIL_MAX; });
+      chart.data.datasets[2].data = labels.map(function () { return SEUIL_MIN; });
       chart.update();
-      document.getElementById('status').textContent =
-        'Dernière mesure : ' + new Date(rows[rows.length - 1].date).toLocaleString();
+      $('tempVal').textContent = d.derniere.temp.toFixed(1) + ' °C';
+      $('tempEtat').innerHTML = badgeEtat(d.derniere.etat);
+      $('tempDate').textContent = 'Dernière mesure : ' + fmtDate(d.derniere.date);
+      $('info').textContent = infoRegroupement(d);
+      $('status').textContent = 'Connecté au serveur';
     } catch (e) {
-      document.getElementById('status').textContent = 'Erreur de connexion au serveur';
+      $('status').textContent = 'Erreur de connexion au serveur';
     }
   }
 
-  document.getElementById('csv').addEventListener('click', () => {
-    if (rows.length === 0) { alert('Aucune mesure à télécharger.'); return; }
-    telechargerCSV('temperature.csv', ['Date et heure', 'Température (°C)'],
-                   rows.map(r => [formatDate(r.date), r.temp]));
-  });
-
-  refresh();
-  setInterval(refresh, 5000);
+  initFiltre('Température', charger);
+  $('btnCsv').addEventListener('click', function () { telechargerCSV('temperature', 'temperature.csv'); });
+  charger();
+  setInterval(function () { if (!filtre.actif) charger(); }, 5000);
 </script>
 {% endblock %}

@@ -1,32 +1,31 @@
 {% extends 'DHT/base.html' %}
 {% block title %}Tableau de suivi des incidents{% endblock %}
-{% block head %}
-<style>
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; text-align: center; }
-  th, td { border: 1px solid #ccd; padding: 6px 10px; }
-  th { background: #e8ecf3; }
-  tr.alerte td { background: #fdeaea; }
-  .resume { text-align: center; font-size: 20px; margin-bottom: 12px; }
-  .resume b { color: #8e24aa; font-size: 28px; }
-</style>
-{% endblock %}
+{% block titre %}Tableau de suivi des incidents{% endblock %}
 
 {% block content %}
-  <div class="topbar">
-    <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
-    <button class="btn" id="csv">Télécharger en CSV</button>
+  {% include 'DHT/_outils.html' %}
+
+  <div class="box resume">
+    <div>Incidents détectés : <span class="gros v-inc" id="nbInc">--</span></div>
+    <div>
+      <div>Seuil min : <b>{{ seuil_min }} °C</b> · Seuil max : <b>{{ seuil_max }} °C</b></div>
+      <div class="petit">Un incident = une série de mesures hors seuils, du premier passage du compteur à 1 jusqu'au retour à la normale.</div>
+    </div>
   </div>
-  <h1>Tableau de suivi des incidents</h1>
+
   <div class="box">
-    <div class="resume">Incidents détectés : <b id="nbInc">0</b></div>
     <div class="table-wrap">
       <table>
         <thead>
-          <tr><th>Temps</th><th>Température (°C)</th><th>Incident</th><th>Compteur</th><th>Op1</th><th>Op2</th><th>Op3</th></tr>
+          <tr><th>Temps</th><th>Température (°C)</th><th>État</th><th>Incident</th><th>Compteur</th><th>Op1</th><th>Op2</th><th>Op3</th></tr>
         </thead>
         <tbody id="corps"></tbody>
       </table>
+    </div>
+    <div class="outils" style="margin-top:12px; justify-content:center;">
+      <button class="btn secondary petit" id="prec" type="button">« Précédent</button>
+      <span class="petit" id="pageInfo"></span>
+      <button class="btn secondary petit" id="suiv" type="button">Suivant »</button>
     </div>
   </div>
   <div id="status">En attente des données...</div>
@@ -34,39 +33,38 @@
 
 {% block scripts %}
 <script>
-  let lignes = [];
+  let page = 1;
 
-  async function refresh() {
+  async function charger() {
     try {
-      const rows = await chargerMesures();
-      if (rows.length === 0) {
-        document.getElementById('status').textContent = 'Aucune mesure reçue pour le moment';
-        return;
+      const res = await fetch('/api/incidents/?page=' + page + '&' + paramsPeriode());
+      const d = await res.json();
+      if (!res.ok) { erreurFiltre(d.error); return; }
+      afficherPeriode();
+      page = d.page;
+      $('nbInc').textContent = d.nb_incidents;
+      if (d.vide) {
+        $('corps').innerHTML = '<tr><td colspan="8">' + (filtre.actif ? 'Aucune mesure sur cette période.' : 'Aucune mesure reçue pour le moment.') + '</td></tr>';
+        $('pageInfo').textContent = '';
+      } else {
+        $('corps').innerHTML = d.lignes.map(function (l) {
+          return '<tr class="' + (l.incident ? 'alerte' : '') + '"><td>' + fmtDate(l.date) + '</td><td>' + l.temp.toFixed(1) + '</td><td>' + badgeEtat(l.etat) + '</td><td>' + l.incident + '</td><td>' + l.compteur + '</td><td>' + l.op1 + '</td><td>' + l.op2 + '</td><td>' + l.op3 + '</td></tr>';
+        }).join('');
+        $('pageInfo').textContent = 'Page ' + d.page + ' / ' + d.nb_pages + ' (' + d.total + ' mesures)';
       }
-      lignes = analyser(rows);
-      document.getElementById('nbInc').textContent = lignes.filter(l => l.compteur === 1).length;
-      document.getElementById('corps').innerHTML = lignes.map(l =>
-        '<tr class="' + (l.incident ? 'alerte' : '') + '">' +
-        '<td>' + new Date(l.date).toLocaleTimeString() + '</td>' +
-        '<td>' + l.temp.toFixed(1) + '</td>' +
-        '<td>' + l.incident + '</td><td>' + l.compteur + '</td>' +
-        '<td>' + l.op1 + '</td><td>' + l.op2 + '</td><td>' + l.op3 + '</td></tr>'
-      ).join('');
-      document.getElementById('status').textContent =
-        'Dernière mesure : ' + new Date(rows[rows.length - 1].date).toLocaleString();
+      $('prec').disabled = d.page <= 1;
+      $('suiv').disabled = d.page >= d.nb_pages;
+      $('status').textContent = 'Connecté au serveur';
     } catch (e) {
-      document.getElementById('status').textContent = 'Erreur de connexion au serveur';
+      $('status').textContent = 'Erreur de connexion au serveur';
     }
   }
 
-  document.getElementById('csv').addEventListener('click', () => {
-    if (lignes.length === 0) { alert('Aucune mesure à télécharger.'); return; }
-    telechargerCSV('suivi_incidents.csv',
-      ['Temps', 'Température (°C)', 'Incident', 'Compteur', 'Op1', 'Op2', 'Op3'],
-      lignes.map(l => [formatDate(l.date), l.temp, l.incident, l.compteur, l.op1, l.op2, l.op3]));
-  });
-
-  refresh();
-  setInterval(refresh, 5000);
+  $('prec').addEventListener('click', function () { page -= 1; charger(); });
+  $('suiv').addEventListener('click', function () { page += 1; charger(); });
+  initFiltre('Incidents', function () { page = 1; return charger(); });
+  $('btnCsv').addEventListener('click', function () { telechargerCSV('incidents', 'suivi_incidents.csv'); });
+  charger();
+  setInterval(function () { if (!filtre.actif) charger(); }, 5000);
 </script>
 {% endblock %}

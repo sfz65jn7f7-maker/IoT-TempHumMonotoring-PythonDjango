@@ -1,0 +1,51 @@
+{% extends 'DHT/base.html' %}
+{% block title %}Historique des actions{% endblock %}
+{% block titre %}Historique des actions{% endblock %}
+{% block gauche %}<a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>{% endblock %}
+
+{% block content %}
+  <div class="outils">
+    <span class="espace"></span>
+    <button class="btn rouge" id="btnVider" type="button">Vider l'historique</button>
+  </div>
+
+  <div class="box table-wrap">
+    <table>
+      <thead><tr><th>Date et heure</th><th>Type</th><th>Action</th></tr></thead>
+      <tbody id="corps"></tbody>
+    </table>
+  </div>
+  <div id="status"></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const TYPES = { page: 'Page', csv: 'CSV', mesure: 'Mesure', led: 'LED', filtre: 'Filtre' };
+
+  async function charger() {
+    try {
+      const res = await fetch('/api/historique/');
+      const d = await res.json();
+      $('corps').innerHTML = d.actions.length
+        ? d.actions.map(function (a) {
+            return '<tr><td>' + fmtDate(a.date) + '</td><td>' + (TYPES[a.type] || echapper(a.type)) + '</td><td class="texte">' + echapper(a.detail) + '</td></tr>';
+          }).join('')
+        : '<tr><td colspan="3">Aucune action enregistrée.</td></tr>';
+      $('status').textContent = d.total > d.actions.length
+        ? 'Les ' + d.actions.length + ' actions les plus récentes sur ' + d.total + '.'
+        : d.total + ' action(s) enregistrée(s).';
+    } catch (e) {
+      $('status').textContent = 'Erreur de connexion au serveur';
+    }
+  }
+
+  $('btnVider').addEventListener('click', async function () {
+    if (!confirm("Vider tout l'historique ? Cette action est définitive.")) return;
+    await envoyer('/api/historique/vider/');
+    charger();
+  });
+
+  charger();
+  setInterval(charger, 5000);
+</script>
+{% endblock %}

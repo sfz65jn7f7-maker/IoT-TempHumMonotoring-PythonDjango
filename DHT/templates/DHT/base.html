@@ -4,62 +4,199 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Température et humidité{% endblock %}</title>
+  <script>
+    (function () {
+      var t = 'light';
+      try { t = localStorage.getItem('theme') || 'light'; } catch (e) {}
+      document.documentElement.setAttribute('data-theme', t);
+    })();
+  </script>
   <style>
-    body { font-family: Arial, sans-serif; background: #f2f4f7; margin: 0; padding: 20px; color: #222; }
-    h1 { text-align: center; }
-    .btn { display: inline-block; border: 0; border-radius: 8px; padding: 12px 18px; font-size: 16px; font-weight: bold; background: #1b7fd0; color: #fff; text-decoration: none; cursor: pointer; }
-    .btn:hover { background: #1565a8; }
-    .btn:disabled { background: #8aa; cursor: wait; }
+    :root { --fond:#f2f4f7; --carte:#fff; --texte:#222; --texte2:#666; --bord:#ccd; --entete:#e8ecf3; --ombre:rgba(0,0,0,.12); --alerte:#fdeaea; }
+    [data-theme="dark"] { --fond:#12141a; --carte:#1d212b; --texte:#e6e8ee; --texte2:#9aa3b2; --bord:#3a4050; --entete:#272c39; --ombre:rgba(0,0,0,.5); --alerte:#4a2427; color-scheme: dark; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { font-family: Arial, sans-serif; background: var(--fond); color: var(--texte); margin: 0; padding: 20px; min-height: 100vh; display: flex; flex-direction: column; gap: 16px; }
+    .haut { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; }
+    .haut h1 { margin: 0; font-size: 24px; text-align: center; }
+    .haut .droite { text-align: right; }
+    @media (max-width: 700px) { .haut { grid-template-columns: 1fr 1fr; } .haut h1 { grid-column: 1 / -1; order: 3; font-size: 20px; } }
+    .btn { display: inline-block; border: 0; border-radius: 8px; padding: 12px 18px; font-size: 16px; font-weight: bold; background: #1b7fd0; color: #fff; text-decoration: none; cursor: pointer; white-space: nowrap; }
+    .btn:hover { filter: brightness(.9); }
+    .btn:disabled { background: #8a9aa8; cursor: not-allowed; filter: none; }
     .btn.secondary { background: #6b7280; }
-    .topbar { max-width: 1000px; margin: 0 auto 10px auto; display: flex; justify-content: space-between; gap: 10px; }
-    .box { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.1); max-width: 1000px; margin: 0 auto 20px auto; }
-    #status { text-align: center; margin-top: 12px; color: #666; }
+    .btn.vert { background: #1b7a3d; }
+    .btn.rouge { background: #c0392b; }
+    .btn.petit { padding: 6px 12px; font-size: 14px; }
+    .box { width: 100%; max-width: 1000px; margin: 0 auto; background: var(--carte); border-radius: 12px; padding: 16px; box-shadow: 0 2px 6px var(--ombre); }
+    .outils, .periode { width: 100%; max-width: 1000px; margin: 0 auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .espace { flex: 1; }
+    .filtre { display: flex; gap: 14px; align-items: end; flex-wrap: wrap; }
+    .filtre label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; }
+    input { padding: 10px; font-size: 16px; border: 1px solid var(--bord); border-radius: 8px; background: var(--carte); color: var(--texte); }
+    .erreur { color: #e0584a; font-size: 14px; min-height: 18px; margin-top: 6px; }
+    .petit { font-size: 13px; color: var(--texte2); }
+    .gros { font-size: 44px; font-weight: bold; }
+    .v-temp { color: #e4572e; } .v-hum { color: #2d8fe0; } .v-inc { color: #b04bd0; }
+    .badge { display: inline-block; padding: 3px 12px; border-radius: 999px; color: #fff; font-weight: bold; font-size: 14px; }
+    .badge.ok { background: #1b7a3d; } .badge.chaud { background: #c0392b; } .badge.froid { background: #1b7fd0; }
+    .resume { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: center; }
+    th, td { border: 1px solid var(--bord); padding: 6px 10px; }
+    th { background: var(--entete); }
+    tr.alerte td { background: var(--alerte); }
+    td.texte { text-align: left; }
+    #status { text-align: center; color: var(--texte2); margin-top: auto; }
   </style>
   {% block head %}{% endblock %}
 </head>
 <body>
+  {% csrf_token %}
+  <header class="haut">
+    <div>{% block gauche %}<a class="btn secondary" href="{% url 'historique' %}">Historique</a>{% endblock %}</div>
+    <h1>{% block titre %}Température et humidité en temps réel{% endblock %}</h1>
+    <div class="droite"><button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button></div>
+  </header>
+
   {% block content %}{% endblock %}
 
   <script>
-    // ---- Réglages communs ----
-    const SEUIL_MAX = 25;          // incident si température > SEUIL_MAX
-    const SEUIL_MIN = 15;          // ou si température < SEUIL_MIN
-    const NIVEAUX = [1, 4, 7];     // compteur à atteindre pour Op1, Op2, Op3
+    const $ = (id) => document.getElementById(id);
+    const p2 = (n) => String(n).padStart(2, '0');
 
-    async function chargerMesures() {
-      const res = await fetch('/api/get/');
-      const json = await res.json();
-      return json.data.slice().reverse();      // du plus ancien au plus récent
+    // ---------- Formats ----------
+    function fmtCourt(d) { return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes()); }
+    function fmtDate(iso) { const d = new Date(iso); return fmtCourt(d) + ':' + p2(d.getSeconds()); }
+    function echapper(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+    function badgeEtat(etat) {
+      const cls = etat === 'Normal' ? 'ok' : (etat === 'Trop chaud' ? 'chaud' : 'froid');
+      return '<span class="badge ' + cls + '">' + etat + '</span>';
     }
 
-    function analyser(rows) {
-      let compteur = 0;
-      return rows.map(r => {
-        const incident = (r.temp > SEUIL_MAX || r.temp < SEUIL_MIN) ? 1 : 0;
-        compteur = incident ? compteur + 1 : 0;
-        return {
-          date: r.date, temp: r.temp, incident: incident, compteur: compteur,
-          op1: compteur >= NIVEAUX[0] ? 1 : 0,
-          op2: compteur >= NIVEAUX[1] ? 1 : 0,
-          op3: compteur >= NIVEAUX[2] ? 1 : 0
-        };
+    // ---------- Requêtes ----------
+    function csrf() { const e = document.querySelector('[name=csrfmiddlewaretoken]'); return e ? e.value : ''; }
+    function envoyer(url, corps, entetes) {
+      return fetch(url, {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json', 'X-CSRFToken': csrf() }, entetes || {}),
+        body: JSON.stringify(corps || {})
       });
     }
 
-    function formatDate(iso) {                  // AAAA-MM-JJ HH:MM:SS (heure locale)
-      const d = new Date(iso), p = n => String(n).padStart(2, '0');
-      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
-             p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    // ---------- Graphiques et thème ----------
+    const graphiques = [];
+    function styleGraphique(chart) {
+      const sombre = document.documentElement.getAttribute('data-theme') === 'dark';
+      const texte = sombre ? '#d1d5db' : '#444';
+      const grille = sombre ? 'rgba(255,255,255,.12)' : 'rgba(0,0,0,.1)';
+      chart.options.plugins.legend.labels.color = texte;
+      Object.values(chart.options.scales).forEach(function (s) {
+        s.ticks.color = texte; s.grid.color = grille; s.title.color = texte;
+      });
+      chart.update('none');
+    }
+    function creerGraphique(idCanvas, datasets, unite, min, max) {
+      const chart = new Chart($(idCanvas), {
+        type: 'line',
+        data: { labels: [], datasets: datasets },
+        options: {
+          animation: false,
+          scales: {
+            y: { min: min, max: max, title: { display: true, text: unite }, ticks: {}, grid: {} },
+            x: { title: { display: true, text: 'Heure' }, ticks: {}, grid: {} }
+          },
+          plugins: { legend: { labels: {} } }
+        }
+      });
+      graphiques.push(chart);
+      styleGraphique(chart);
+      return chart;
+    }
+    function etiquettes(points) {
+      const n = points.length;
+      const plusieursJours = n > 1 && new Date(points[0].date).toDateString() !== new Date(points[n - 1].date).toDateString();
+      return points.map(function (p) {
+        const d = new Date(p.date);
+        return (plusieursJours ? p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' : '') + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
+      });
+    }
+    function infoRegroupement(d) {
+      if (d.pas > 0) return d.total + ' mesures regroupées : moyenne par tranche de ' + d.pas + ' s (' + d.points.length + ' points).';
+      return d.total + (d.total > 1 ? ' mesures' : ' mesure') + (d.filtre ? ' sur la période.' : ' affichées.');
     }
 
-    function telechargerCSV(nom, entetes, lignes) {
-      // séparateur ";" et virgule décimale : s'ouvre correctement dans Excel en français
-      const cell = v => typeof v === 'number' ? String(v).replace('.', ',') : v;
-      const texte = [entetes].concat(lignes).map(l => l.map(cell).join(';')).join('\r\n');
-      const blob = new Blob(['\ufeff' + texte], { type: 'text/csv;charset=utf-8;' });
+    function appliquerTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      $('themeBtn').textContent = theme === 'dark' ? '☀️' : '🌙';
+      try { localStorage.setItem('theme', theme); } catch (e) {}
+      graphiques.forEach(styleGraphique);
+    }
+    $('themeBtn').addEventListener('click', function () {
+      appliquerTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+    appliquerTheme(document.documentElement.getAttribute('data-theme'));
+
+    // ---------- Filtre par période (pages température, humidité, incidents) ----------
+    const filtre = { actif: false, debut: '', fin: '', libelle: '' };
+
+    function paramsPeriode() {
+      return filtre.actif ? 'debut=' + encodeURIComponent(filtre.debut) + '&fin=' + encodeURIComponent(filtre.fin) : '';
+    }
+    function afficherPeriode() {
+      $('periode').textContent = filtre.actif ? 'Période : du ' + filtre.libelle : 'Période : temps réel';
+      $('btnRetablir').hidden = !filtre.actif;
+    }
+    function erreurFiltre(texte) {
+      filtre.actif = false;
+      $('msgFiltre').textContent = texte || 'Erreur.';
+      $('panneau').hidden = false;
+      afficherPeriode();
+    }
+    function initFiltre(nomPage, recharger) {
+      $('btnFiltrer').addEventListener('click', function () {
+        $('panneau').hidden = !$('panneau').hidden;
+        if (!$('panneau').hidden) {
+          const maintenant = new Date();
+          const max = new Date(maintenant.getTime() - maintenant.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          $('fDebut').max = max; $('fFin').max = max;
+        }
+      });
+      $('btnAppliquer').addEventListener('click', function () {
+        const v1 = $('fDebut').value, v2 = $('fFin').value, msg = $('msgFiltre');
+        if (!v1 || !v2) { msg.textContent = 'Renseignez les deux dates.'; return; }
+        const d1 = new Date(v1), d2 = new Date(v2), maintenant = new Date();
+        if (d1 > maintenant || d2 > maintenant) { msg.textContent = 'Les dates futures sont refusées.'; return; }
+        if (d1 > d2) { msg.textContent = 'La date de début doit précéder la date de fin.'; return; }
+        d2.setSeconds(59, 999);
+        filtre.actif = true;
+        filtre.debut = d1.toISOString();
+        filtre.fin = d2.toISOString();
+        filtre.libelle = fmtCourt(d1) + ' au ' + fmtCourt(d2);
+        msg.textContent = '';
+        $('panneau').hidden = true;
+        envoyer('/api/journal/', { type: 'filtre', detail: nomPage + ' : du ' + filtre.libelle });
+        recharger();
+      });
+      $('btnRetablir').addEventListener('click', function () {
+        filtre.actif = false;
+        $('fDebut').value = ''; $('fFin').value = '';
+        recharger();
+      });
+      afficherPeriode();
+    }
+    async function telechargerCSV(type, nomFichier) {
+      const res = await fetch('/api/export/?type=' + type + '&' + paramsPeriode());
+      if (!res.ok) {
+        let m = 'Téléchargement impossible.';
+        try { m = (await res.json()).error || m; } catch (e) {}
+        alert(m);
+        return;
+      }
+      const blob = await res.blob();
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = nom;
+      a.download = nomFichier;
       document.body.appendChild(a);
       a.click();
       a.remove();

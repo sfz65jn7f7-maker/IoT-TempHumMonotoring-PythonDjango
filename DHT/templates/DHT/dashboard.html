@@ -1,120 +1,120 @@
 {% extends 'DHT/base.html' %}
 {% block head %}
 <style>
-  .menu { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 20px; max-width: 1200px; margin: 30px auto; }
-  .tile { aspect-ratio: 1 / 1; background: #fff; border-radius: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.12);
-          display: flex; flex-direction: column; align-items: center; justify-content: center;
-          gap: 14px; padding: 16px; text-align: center; }
-  .tile .label { font-size: 20px; }
-  .tile .value { font-size: 52px; font-weight: bold; }
-  .temp .value { color: #e4572e; }
-  .hum .value { color: #1b7fd0; }
-  .inc .value { color: #8e24aa; }
-  .tile form { width: 100%; }
-  .tile input { width: 100%; box-sizing: border-box; padding: 10px; font-size: 16px; border: 1px solid #ccd; border-radius: 8px; margin-bottom: 8px; }
-  #msg { min-height: 20px; font-size: 14px; margin-top: 6px; }
-  .ok { color: #1b7a3d; }
-  .err { color: #c0392b; }
+  .led-barre { display: flex; justify-content: center; align-items: center; gap: 10px; }
+  .led-groupe { display: flex; align-items: center; gap: 14px; overflow: hidden; white-space: nowrap; max-width: 420px; opacity: 1; transition: max-width .3s ease, opacity .3s ease; }
+  .led-groupe.ferme { max-width: 0; opacity: 0; }
+  .led-mot { font-size: 22px; font-weight: bold; min-width: 64px; text-align: center; color: var(--texte2); }
+  .led-mot.on { color: #22a45d; } .led-mot.off { color: #e0584a; }
+  .chevron { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--bord); background: var(--carte); color: var(--texte); cursor: pointer; box-shadow: 0 1px 4px var(--ombre); }
+  .msg { text-align: center; min-height: 18px; font-size: 14px; }
+  .msg.ok { color: #22a45d; } .msg.err { color: #e0584a; }
+  .bandeaux { display: flex; flex-direction: column; gap: 20px; flex: 1; }
+  .bandeau { flex: 1; min-height: 110px; max-height: 200px; background: var(--carte); border-radius: 14px; box-shadow: 0 2px 8px var(--ombre); padding: 16px 28px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  @media (max-width: 800px) { .bandeau { max-height: none; } }
+  .b-titre { font-size: 22px; font-weight: bold; min-width: 170px; }
+  .b-corps { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; flex: 1; }
+  .b-details { display: flex; flex-direction: column; gap: 6px; }
+  .b-form { display: flex; gap: 12px; flex-wrap: wrap; flex: 1; }
+  .b-form input { width: 190px; max-width: 100%; }
 </style>
 {% endblock %}
 
 {% block content %}
-  <h1>Température et humidité en temps réel</h1>
+  <div class="led-barre">
+    <div class="led-groupe" id="ledGroupe">
+      <button class="btn vert" type="button" onclick="commandeLed('ON')">ON</button>
+      <span class="led-mot" id="ledMot">LED</span>
+      <button class="btn rouge" type="button" onclick="commandeLed('OFF')">OFF</button>
+    </div>
+    <button class="chevron" id="ledToggle" type="button" title="Afficher / masquer la commande LED">▲</button>
+  </div>
+  <div class="msg" id="ledMsg"></div>
 
-  <div class="menu">
-    <div class="tile temp">
-      <div class="label">Température</div>
-      <div class="value" id="temp">--</div>
+  <main class="bandeaux">
+    <section class="bandeau">
+      <div class="b-titre">Température</div>
+      <div class="b-corps">
+        <div class="gros v-temp" id="temp">--</div>
+        <div class="b-details">
+          <div id="tempEtat"></div>
+          <div>Seuil min : <b>{{ seuil_min }} °C</b> · Seuil max : <b>{{ seuil_max }} °C</b></div>
+          <div class="petit" id="tempDate"></div>
+        </div>
+      </div>
       <a class="btn" href="{% url 'temperature' %}">Voir le graphique</a>
-    </div>
+    </section>
 
-    <div class="tile hum">
-      <div class="label">Humidité</div>
-      <div class="value" id="hum">--</div>
+    <section class="bandeau">
+      <div class="b-titre">Humidité</div>
+      <div class="b-corps">
+        <div class="gros v-hum" id="hum">--</div>
+        <div class="b-details"><div class="petit" id="humDate"></div></div>
+      </div>
       <a class="btn" href="{% url 'humidite' %}">Voir le graphique</a>
-    </div>
+    </section>
 
-    <div class="tile inc">
-      <div class="label">Incidents détectés</div>
-      <div class="value" id="nbInc">--</div>
+    <section class="bandeau">
+      <div class="b-titre">Incidents détectés</div>
+      <div class="b-corps">
+        <div class="gros v-inc" id="nbInc">--</div>
+        <div class="b-details"><div class="petit">sur les dernières mesures</div></div>
+      </div>
       <a class="btn" href="{% url 'incidents' %}">Voir le tableau de suivi</a>
-    </div>
+    </section>
 
-    <div class="tile">
-      <div class="label">Envoyer une mesure</div>
-      <form id="form" novalidate>
-        {% csrf_token %}
+    <section class="bandeau">
+      <div class="b-titre">Envoyer une mesure</div>
+      <form class="b-form" id="form" novalidate>
         <input id="fTemp" type="number" step="any" placeholder="Température (°C)">
         <input id="fHum" type="number" step="any" placeholder="Humidité (%)">
         <button class="btn" id="envoyer" type="submit">Confirmer</button>
       </form>
-      <div id="msg"></div>
-    </div>
-
-    <div class="tile">
-      <div class="label">LED de la carte</div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center;">
-        <button class="btn" style="background:#1b7a3d" onclick="commandeLed('ON')">LED ON</button>
-        <button class="btn" style="background:#c0392b" onclick="commandeLed('OFF')">LED OFF</button>
-      </div>
-      <div id="ledMsg" style="min-height:20px; font-size:14px;"></div>
-    </div>
-  </div>
+      <div class="msg" id="msg"></div>
+    </section>
+  </main>
 
   <div id="status">En attente des données...</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
+  // ---------- Mesures ----------
   async function refresh() {
     try {
-      const rows = await chargerMesures();
-      if (rows.length === 0) {
-        document.getElementById('status').textContent = 'Aucune mesure reçue pour le moment';
-        return;
-      }
-      const lignes = analyser(rows);
-      const last = rows[rows.length - 1];
-      document.getElementById('temp').textContent = last.temp.toFixed(1) + ' °C';
-      document.getElementById('hum').textContent = last.hum.toFixed(0) + ' %';
-      document.getElementById('nbInc').textContent = lignes.filter(l => l.compteur === 1).length;
-      document.getElementById('status').textContent = 'Dernière mesure : ' + new Date(last.date).toLocaleString();
+      const res = await fetch('/api/resume/');
+      const d = await res.json();
+      if (d.vide) { $('status').textContent = 'Aucune mesure reçue pour le moment'; return; }
+      $('temp').textContent = d.temp.toFixed(1) + ' °C';
+      $('tempEtat').innerHTML = badgeEtat(d.etat);
+      $('tempDate').textContent = 'Mesure du ' + fmtDate(d.date);
+      $('hum').textContent = d.hum.toFixed(0) + ' %';
+      $('humDate').textContent = 'Mesure du ' + fmtDate(d.date);
+      $('nbInc').textContent = d.nb_incidents;
+      $('status').textContent = 'Dernière mesure : ' + fmtDate(d.date);
     } catch (e) {
-      document.getElementById('status').textContent = 'Erreur de connexion au serveur';
+      $('status').textContent = 'Erreur de connexion au serveur';
     }
   }
 
+  // ---------- Formulaire d'envoi ----------
   function message(texte, ok) {
-    const m = document.getElementById('msg');
-    m.textContent = texte;
-    m.className = ok ? 'ok' : 'err';
+    $('msg').textContent = texte;
+    $('msg').className = 'msg ' + (ok ? 'ok' : 'err');
   }
-
-  document.getElementById('form').addEventListener('submit', async (e) => {
+  $('form').addEventListener('submit', async function (e) {
     e.preventDefault();
-    const temp = parseFloat(document.getElementById('fTemp').value);
-    const hum = parseFloat(document.getElementById('fHum').value);
-
+    const temp = parseFloat($('fTemp').value), hum = parseFloat($('fHum').value);
     if (isNaN(temp) || isNaN(hum)) { message('Entrez deux nombres valides.', false); return; }
-    if (temp < -50 || temp > 100)  { message('Température hors limites (-50 à 100).', false); return; }
-    if (hum < 0 || hum > 100)      { message('Humidité hors limites (0 à 100).', false); return; }
-
-    const bouton = document.getElementById('envoyer');
-    bouton.disabled = true;
+    if (temp < -50 || temp > 100) { message('Température hors limites (-50 à 100).', false); return; }
+    if (hum < 0 || hum > 100) { message('Humidité hors limites (0 à 100).', false); return; }
+    $('envoyer').disabled = true;
     message('Envoi en cours...', true);
     try {
-      const res = await fetch('/api/post/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-        },
-        body: JSON.stringify({ temp: temp, hum: hum })
-      });
+      const res = await envoyer('/api/post/', { temp: temp, hum: hum }, { 'X-Source': 'formulaire' });
       if (res.ok) {
         message('Mesure envoyée.', true);
-        document.getElementById('fTemp').value = '';
-        document.getElementById('fHum').value = '';
+        $('fTemp').value = ''; $('fHum').value = '';
         refresh();
       } else {
         message('Erreur du serveur (code ' + res.status + ').', false);
@@ -122,31 +122,45 @@
     } catch (err) {
       message('Serveur injoignable.', false);
     } finally {
-      bouton.disabled = false;
+      $('envoyer').disabled = false;
     }
   });
 
+  // ---------- LED ----------
+  function majLed(etat) {
+    $('ledMot').classList.remove('on', 'off');
+    if (etat === 'ON') $('ledMot').classList.add('on');
+    if (etat === 'OFF') $('ledMot').classList.add('off');
+  }
   async function commandeLed(etat) {
-    const m = document.getElementById('ledMsg');
-    m.textContent = 'Envoi...';
-    m.className = '';
+    const m = $('ledMsg');
+    m.textContent = 'Envoi...'; m.className = 'msg';
     try {
-      const res = await fetch('/api/led/', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
-        },
-        body: JSON.stringify({ state: etat })
-      });
+      const res = await envoyer('/api/led/', { state: etat });
       const data = await res.json();
-      m.textContent = res.ok ? 'Commande envoyée : ' + data.etat : (data.error || 'Erreur');
-      m.className = res.ok ? 'ok' : 'err';
+      if (res.ok) {
+        majLed(etat);
+        try { localStorage.setItem('led_etat', etat); } catch (e) {}
+        m.textContent = 'Commande envoyée : ' + etat; m.className = 'msg ok';
+      } else {
+        m.textContent = data.error || 'Erreur'; m.className = 'msg err';
+      }
     } catch (e) {
-      m.textContent = 'Serveur injoignable.';
-      m.className = 'err';
+      m.textContent = 'Serveur injoignable.'; m.className = 'msg err';
     }
   }
+  function masquerLed(masque) {
+    $('ledGroupe').classList.toggle('ferme', masque);
+    $('ledToggle').textContent = masque ? '▼' : '▲';
+    try { localStorage.setItem('led_masquee', masque ? '1' : '0'); } catch (e) {}
+  }
+  $('ledToggle').addEventListener('click', function () {
+    masquerLed(!$('ledGroupe').classList.contains('ferme'));
+  });
+  try {
+    majLed(localStorage.getItem('led_etat'));
+    masquerLed(localStorage.getItem('led_masquee') === '1');
+  } catch (e) {}
 
   refresh();
   setInterval(refresh, 5000);

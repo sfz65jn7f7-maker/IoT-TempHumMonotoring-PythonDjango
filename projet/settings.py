@@ -106,7 +106,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Africa/Casablanca'
 
 USE_I18N = True
 
@@ -138,3 +138,16 @@ MQTT_HOST = "127.0.0.1"
 MQTT_PORT = 1883
 MQTT_TOPIC_DHT = "sensors/+/dht11"
 MQTT_TOPIC_LED = "devices/esp8266-001/cmd/led"
+
+# --- Seuils d'incident (état de la température, tableau des incidents, graphique) ---
+SEUIL_INCIDENT_MIN = 15
+SEUIL_INCIDENT_MAX = 25
+INCIDENT_NIVEAUX = [1, 4, 7]      # compteur à atteindre pour Op1, Op2, Op3
+
+# --- Seuil d'alerte (mail et Telegram), indépendant des seuils d'incident ---
+SEUIL_ALERTE = 25
+
+# --- Affichage ---
+NB_MESURES_LIVE = 50              # nombre de mesures en mode temps réel
+MAX_POINTS_GRAPHIQUE = 500        # au-delà : moyenne par tranche de temps
+TAILLE_PAGE_INCIDENTS = 10        # lignes par page du tableau

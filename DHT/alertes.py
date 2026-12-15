@@ -1,11 +1,9 @@
 from django.conf import settings
 from django.core.mail import send_mail
 
-SEUIL_ALERTE = 25
-
 
 def verifier_alerte(temperature):
-    if temperature <= SEUIL_ALERTE:
+    if temperature <= settings.SEUIL_ALERTE:
         return
 
     message = f"Alerte ! Temperature = {temperature} °C"
