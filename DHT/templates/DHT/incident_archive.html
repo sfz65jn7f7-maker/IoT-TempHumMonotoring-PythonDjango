@@ -1,0 +1,26 @@
+{% extends 'DHT/base.html' %}
+{% block title %}Archives des incidents{% endblock %}
+{% block titre %}Archives des incidents{% endblock %}
+
+{% block content %}
+<div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
+<div class="box">
+  <table>
+    <thead><tr><th>ID</th><th>Début</th><th>Fin</th><th>Max Temp</th><th>Compteur</th><th>Détails</th></tr></thead>
+    <tbody>
+    {% for inc in incidents %}
+      <tr>
+        <td>#{{ inc.id }}</td>
+        <td>{{ inc.start_at|date:"d/m/Y H:i:s" }}</td>
+        <td>{{ inc.end_at|date:"d/m/Y H:i:s" }}</td>
+        <td>{{ inc.max_temp }} °C</td>
+        <td>{{ inc.counter }}</td>
+        <td><a href="{% url 'incident_detail' inc.id %}">Voir</a></td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6">Aucun incident archivé.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

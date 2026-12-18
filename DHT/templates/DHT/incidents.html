@@ -1,70 +1,54 @@
 {% extends 'DHT/base.html' %}
-{% block title %}Tableau de suivi des incidents{% endblock %}
-{% block titre %}Tableau de suivi des incidents{% endblock %}
+{% block title %}Incidents Cold Chain{% endblock %}
+{% block titre %}Incidents Cold Chain{% endblock %}
 
 {% block content %}
-  {% include 'DHT/_outils.html' %}
+<div class="outils">
+  <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+</div>
 
-  <div class="box resume">
-    <div>Incidents détectés : <span class="gros v-inc" id="nbInc">--</span></div>
-    <div>
-      <div>Seuil min : <b>{{ seuil_min }} °C</b> · Seuil max : <b>{{ seuil_max }} °C</b></div>
-      <div class="petit">Un incident = une série de mesures hors seuils, du premier passage du compteur à 1 jusqu'au retour à la normale.</div>
-    </div>
+<div class="box">
+  <p>Utilisateur : {{ request.user.get_full_name|default:request.user.username }} — {{ profil.get_role_display }}</p>
+  <p>Correspondance : Opérateur 1 — TECH / Technical Fridge Manager · Opérateur 2 — MANAGER / Fridge Manager · Opérateur 3 — CEO / CEO</p>
+  <p>Incidents ouverts : {{ ouverts }} · fermés : {{ clotures }}</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>ID</th><th>Début</th><th>Fin</th><th>État</th><th>Compteur</th><th>Max Temp</th>
+          <th>Op1 / TECH<br>ACK</th><th>Op2 / MANAGER<br>ACK</th><th>Op3 / CEO<br>ACK</th><th>Commentaires</th>
+        </tr>
+      </thead>
+      <tbody>
+      {% for i in incidents %}
+        <tr>
+          <td>#{{ i.id }}</td>
+          <td>{{ i.start_at }}</td>
+          <td>{{ i.end_at|default:"En cours" }}</td>
+          <td>{% if i.is_open %}<span style="color:white;background:#c0392b;padding:3px 8px;border-radius:999px;">OUVERT</span>{% else %}<span style="color:white;background:#1b7a3d;padding:3px 8px;border-radius:999px;">FERMÉ</span>{% endif %}</td>
+          <td>{{ i.counter }}</td>
+          <td>{{ i.max_temp }} °C</td>
+          <td>{{ i.op1_ack|yesno:"Oui,Non" }}</td>
+          <td>{{ i.op2_ack|yesno:"Oui,Non" }}</td>
+          <td>{{ i.op3_ack|yesno:"Oui,Non" }}</td>
+          <td>{{ i.op1_comment }} | {{ i.op2_comment }} | {{ i.op3_comment }}</td>
+        </tr>
+        {% if i.is_open %}
+          {% if not i.op1_ack and profil.role == "TECH" or not i.op2_ack and profil.role == "MANAGER" or not i.op3_ack and profil.role == "CEO" %}
+          <tr><td colspan="10">
+            <form method="post" action="{% url 'ack' i.pk %}">
+              {% csrf_token %}
+              <textarea name="message" placeholder="Votre commentaire"></textarea>
+              <button type="submit">Valider</button>
+            </form>
+          </td></tr>
+          {% endif %}
+        {% endif %}
+      {% empty %}
+        <tr><td colspan="10">Aucun incident.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
   </div>
-
-  <div class="box">
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr><th>Temps</th><th>Température (°C)</th><th>État</th><th>Incident</th><th>Compteur</th><th>Op1</th><th>Op2</th><th>Op3</th></tr>
-        </thead>
-        <tbody id="corps"></tbody>
-      </table>
-    </div>
-    <div class="outils" style="margin-top:12px; justify-content:center;">
-      <button class="btn secondary petit" id="prec" type="button">« Précédent</button>
-      <span class="petit" id="pageInfo"></span>
-      <button class="btn secondary petit" id="suiv" type="button">Suivant »</button>
-    </div>
-  </div>
-  <div id="status">En attente des données...</div>
-{% endblock %}
-
-{% block scripts %}
-<script>
-  let page = 1;
-
-  async function charger() {
-    try {
-      const res = await fetch('/api/incidents/?page=' + page + '&' + paramsPeriode());
-      const d = await res.json();
-      if (!res.ok) { erreurFiltre(d.error); return; }
-      afficherPeriode();
-      page = d.page;
-      $('nbInc').textContent = d.nb_incidents;
-      if (d.vide) {
-        $('corps').innerHTML = '<tr><td colspan="8">' + (filtre.actif ? 'Aucune mesure sur cette période.' : 'Aucune mesure reçue pour le moment.') + '</td></tr>';
-        $('pageInfo').textContent = '';
-      } else {
-        $('corps').innerHTML = d.lignes.map(function (l) {
-          return '<tr class="' + (l.incident ? 'alerte' : '') + '"><td>' + fmtDate(l.date) + '</td><td>' + l.temp.toFixed(1) + '</td><td>' + badgeEtat(l.etat) + '</td><td>' + l.incident + '</td><td>' + l.compteur + '</td><td>' + l.op1 + '</td><td>' + l.op2 + '</td><td>' + l.op3 + '</td></tr>';
-        }).join('');
-        $('pageInfo').textContent = 'Page ' + d.page + ' / ' + d.nb_pages + ' (' + d.total + ' mesures)';
-      }
-      $('prec').disabled = d.page <= 1;
-      $('suiv').disabled = d.page >= d.nb_pages;
-      $('status').textContent = 'Connecté au serveur';
-    } catch (e) {
-      $('status').textContent = 'Erreur de connexion au serveur';
-    }
-  }
-
-  $('prec').addEventListener('click', function () { page -= 1; charger(); });
-  $('suiv').addEventListener('click', function () { page += 1; charger(); });
-  initFiltre('Incidents', function () { page = 1; return charger(); });
-  $('btnCsv').addEventListener('click', function () { telechargerCSV('incidents', 'suivi_incidents.csv'); });
-  charger();
-  setInterval(function () { if (!filtre.actif) charger(); }, 5000);
-</script>
+</div>
 {% endblock %}

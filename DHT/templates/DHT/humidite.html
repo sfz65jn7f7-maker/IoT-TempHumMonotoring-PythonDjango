@@ -40,7 +40,7 @@
       chart.data.datasets[0].data = d.points.map(function (p) { return p.hum; });
       chart.update();
       $('humVal').textContent = d.derniere.hum.toFixed(0) + ' %';
-      $('humDate').textContent = 'Dernière mesure : ' + fmtDate(d.derniere.date);
+      $('humDate').textContent = 'Dernière mesure : ' + fmtDate(d.derniere.dt);
       $('info').textContent = infoRegroupement(d);
       $('status').textContent = 'Connecté au serveur';
     } catch (e) {

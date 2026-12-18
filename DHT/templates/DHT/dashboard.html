@@ -21,6 +21,15 @@
 {% endblock %}
 
 {% block content %}
+  <div class="box" style="display:flex;justify-content:space-between;align-items:center;">
+    <div>
+      Bonjour {{ request.user.get_full_name|default:request.user.username }}
+      {% if profil %} — {{ profil.get_role_display }}{% endif %}
+    </div>
+    <form method="post" action="{% url 'logout' %}">
+      {% csrf_token %}<button class="btn secondary" type="submit">Déconnexion</button>
+    </form>
+  </div>
   <div class="led-barre">
     <div class="led-groupe" id="ledGroupe">
       <button class="btn vert" type="button" onclick="commandeLed('ON')">ON</button>
@@ -58,9 +67,21 @@
       <div class="b-titre">Incidents détectés</div>
       <div class="b-corps">
         <div class="gros v-inc" id="nbInc">--</div>
-        <div class="b-details"><div class="petit">sur les dernières mesures</div></div>
+        <div class="b-details">
+          <div id="incidentStatus">Statut : --</div>
+          <div class="petit">Compteur : <b id="incidentCounter">0</b></div>
+        </div>
       </div>
       <a class="btn" href="{% url 'incidents' %}">Voir le tableau de suivi</a>
+    </section>
+
+    <section class="bandeau" id="operateursIncident">
+      <div class="b-titre">Opérateurs</div>
+      <div class="b-corps">
+        <div id="op1" hidden>Opérateur 1 — TECH / Technical Fridge Manager</div>
+        <div id="op2" hidden>Opérateur 2 — MANAGER / Fridge Manager</div>
+        <div id="op3" hidden>Opérateur 3 — CEO / CEO</div>
+      </div>
     </section>
 
     <section class="bandeau">
@@ -82,19 +103,32 @@
   // ---------- Mesures ----------
   async function refresh() {
     try {
-      const res = await fetch('/api/resume/');
+      const res = await fetch('/latest/');
       const d = await res.json();
-      if (d.vide) { $('status').textContent = 'Aucune mesure reçue pour le moment'; return; }
-      $('temp').textContent = d.temp.toFixed(1) + ' °C';
-      $('tempEtat').innerHTML = badgeEtat(d.etat);
-      $('tempDate').textContent = 'Mesure du ' + fmtDate(d.date);
-      $('hum').textContent = d.hum.toFixed(0) + ' %';
-      $('humDate').textContent = 'Mesure du ' + fmtDate(d.date);
-      $('nbInc').textContent = d.nb_incidents;
-      $('status').textContent = 'Dernière mesure : ' + fmtDate(d.date);
+      if (!res.ok) { $('status').textContent = 'Aucune mesure reçue pour le moment'; return; }
+      $('temp').textContent = Number(d.temperature).toFixed(1) + ' °C';
+      const temperature = Number(d.temperature);
+      $('tempEtat').innerHTML = badgeEtat(temperature > {{ seuil_max }} ? 'Trop chaud' : (temperature < {{ seuil_min }} ? 'Trop froid' : 'Normal'));
+      $('tempDate').textContent = 'Mesure du ' + fmtDate(d.timestamp);
+      $('hum').textContent = Number(d.humidity).toFixed(0) + ' %';
+      $('humDate').textContent = 'Mesure du ' + fmtDate(d.timestamp);
+      $('status').textContent = 'Dernière mesure : ' + fmtDate(d.timestamp);
+      await refreshIncidentStatus();
     } catch (e) {
       $('status').textContent = 'Erreur de connexion au serveur';
     }
+  }
+
+  async function refreshIncidentStatus() {
+    const res = await fetch('/incident/status/');
+    const d = await res.json();
+    const open = d.is_open === true;
+    $('incidentStatus').textContent = open ? 'Incident en cours' : 'Pas d’incident';
+    $('incidentCounter').textContent = d.counter || 0;
+    $('nbInc').textContent = d.counter || 0;
+    $('op1').hidden = !(open && d.counter > 0);
+    $('op2').hidden = !(open && d.counter > 3);
+    $('op3').hidden = !(open && d.counter > 6);
   }
 
   // ---------- Formulaire d'envoi ----------

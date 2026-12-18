@@ -115,9 +115,9 @@
     }
     function etiquettes(points) {
       const n = points.length;
-      const plusieursJours = n > 1 && new Date(points[0].date).toDateString() !== new Date(points[n - 1].date).toDateString();
+      const plusieursJours = n > 1 && new Date(points[0].dt).toDateString() !== new Date(points[n - 1].dt).toDateString();
       return points.map(function (p) {
-        const d = new Date(p.date);
+        const d = new Date(p.dt);
         return (plusieursJours ? p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' : '') + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ':' + p2(d.getSeconds());
       });
     }

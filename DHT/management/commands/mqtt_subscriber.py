@@ -5,6 +5,7 @@ from django.core.management.base import BaseCommand
 
 from DHT.models import Dht11
 from DHT.alertes import verifier_alerte
+from DHT.services import traiter_mesure
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -24,7 +25,8 @@ def on_message(client, userdata, msg):
         print("Message ignore :", msg.payload, repr(e), flush=True)
         return
 
-    Dht11.objects.create(temp=temp, hum=hum)
+    mesure = Dht11.objects.create(temp=temp, hum=hum)
+    traiter_mesure(mesure)
     print(f"[{msg.topic}] temp={temp} hum={hum} -> enregistre", flush=True)
     verifier_alerte(temp)
 

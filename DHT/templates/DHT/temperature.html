@@ -51,7 +51,7 @@
       chart.update();
       $('tempVal').textContent = d.derniere.temp.toFixed(1) + ' °C';
       $('tempEtat').innerHTML = badgeEtat(d.derniere.etat);
-      $('tempDate').textContent = 'Dernière mesure : ' + fmtDate(d.derniere.date);
+      $('tempDate').textContent = 'Dernière mesure : ' + fmtDate(d.derniere.dt);
       $('info').textContent = infoRegroupement(d);
       $('status').textContent = 'Connecté au serveur';
     } catch (e) {

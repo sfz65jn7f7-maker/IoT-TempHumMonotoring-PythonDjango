@@ -118,6 +118,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 
+LOGIN_URL = "login"
+LOGIN_REDIRECT_URL = "dashboard"
+LOGOUT_REDIRECT_URL = "login"
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
@@ -142,7 +145,6 @@ MQTT_TOPIC_LED = "devices/esp8266-001/cmd/led"
 # --- Seuils d'incident (état de la température, tableau des incidents, graphique) ---
 SEUIL_INCIDENT_MIN = 15
 SEUIL_INCIDENT_MAX = 25
-INCIDENT_NIVEAUX = [1, 4, 7]      # compteur à atteindre pour Op1, Op2, Op3
 
 # --- Seuil d'alerte (mail et Telegram), indépendant des seuils d'incident ---
 SEUIL_ALERTE = 25

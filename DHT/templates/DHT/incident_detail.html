@@ -1,0 +1,21 @@
+{% extends 'DHT/base.html' %}
+{% block title %}Détails incident #{{ incident.id }}{% endblock %}
+{% block titre %}Détails incident #{{ incident.id }}{% endblock %}
+
+{% block content %}
+<div class="outils"><a class="btn secondary" href="{% url 'incident_archive' %}">← Retour aux archives</a></div>
+<div class="box">
+  <p><b>Statut :</b> {% if incident.is_open %}OUVERT{% else %}FERMÉ{% endif %}</p>
+  <p><b>Début :</b> {{ incident.start_at|date:"d/m/Y H:i:s" }}</p>
+  <p><b>Fin :</b> {{ incident.end_at|date:"d/m/Y H:i:s"|default:"-" }}</p>
+  <p><b>Temp max :</b> {{ incident.max_temp }} °C</p>
+  <p><b>Compteur :</b> {{ incident.counter }}</p>
+  <hr>
+  <p><b>Opérateur 1 — TECH / Technical Fridge Manager ACK :</b> {{ incident.op1_ack }}</p>
+  <p><b>Opérateur 1 — TECH / Technical Fridge Manager commentaire :</b> {{ incident.op1_comment|default:"-" }}</p>
+  <p><b>Opérateur 2 — MANAGER / Fridge Manager ACK :</b> {{ incident.op2_ack }}</p>
+  <p><b>Opérateur 2 — MANAGER / Fridge Manager commentaire :</b> {{ incident.op2_comment|default:"-" }}</p>
+  <p><b>Opérateur 3 — CEO / CEO ACK :</b> {{ incident.op3_ack }}</p>
+  <p><b>Opérateur 3 — CEO / CEO commentaire :</b> {{ incident.op3_comment|default:"-" }}</p>
+</div>
+{% endblock %}

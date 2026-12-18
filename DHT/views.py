@@ -4,17 +4,24 @@ import math
 import paho.mqtt.publish as publish
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.contrib.auth.decorators import login_required
+from django.http import HttpResponseForbidden
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 from rest_framework import generics
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from django.db import transaction
 
 from .alertes import verifier_alerte
-from .analyse import (analyser, decrire_periode, etat_temperature, journaliser,
+from .analyse import (decrire_periode, etat_temperature, journaliser,
                       lire_periode, mesures_periode, regrouper)
-from .models import Action, Dht11
+from .models import Action, Dht11, Incident, Operateur
 from .serializers import DHT11serialize
+from .services import traiter_mesure
 
 
 def _contexte():
@@ -28,34 +35,107 @@ def test(request):
     return HttpResponse("je suis lotfi")
 
 
+@login_required
+def latest_json(request):
+    last = Dht11.objects.order_by("-dt").first()
+    if not last:
+        return JsonResponse({"detail": "no data"}, status=404)
+    return JsonResponse({
+        "temperature": last.temp,
+        "humidity": last.hum,
+        "timestamp": last.dt.isoformat(),
+    })
+
+
 # ---------------- Pages ----------------
+@login_required
 def dashboard(request):
-    return render(request, "DHT/dashboard.html", _contexte())
+    contexte = _contexte()
+    contexte["profil"] = Operateur.objects.filter(user=request.user).first()
+    return render(request, "DHT/dashboard.html", contexte)
 
 
+@login_required
 def temperature_page(request):
     journaliser("page", "Ouverture : graphique de la température")
     return render(request, "DHT/temperature.html", _contexte())
 
 
+@login_required
 def humidite_page(request):
     journaliser("page", "Ouverture : graphique de l'humidité")
     return render(request, "DHT/humidite.html", _contexte())
 
 
+@login_required
 def incidents_page(request):
+    profil = Operateur.objects.filter(user=request.user).first()
+    if profil is None:
+        return HttpResponseForbidden("Profil requis")
     journaliser("page", "Ouverture : tableau de suivi des incidents")
-    return render(request, "DHT/incidents.html", _contexte())
+    incidents = Incident.objects.order_by("-start_at")
+    return render(request, "DHT/incidents.html", {
+        "incidents": incidents,
+        "profil": profil,
+        "ouverts": incidents.filter(is_open=True).count(),
+        "clotures": incidents.filter(is_open=False).count(),
+        **_contexte(),
+    })
 
 
+@login_required
+def incident_archive(request):
+    incidents = Incident.objects.filter(is_open=False).order_by("-end_at")
+    return render(request, "DHT/incident_archive.html", {"incidents": incidents})
+
+
+@login_required
+def incident_detail(request, pk):
+    incident = get_object_or_404(Incident, pk=pk)
+    return render(request, "DHT/incident_detail.html", {"incident": incident})
+
+
+@login_required
+@require_POST
+def acquitter(request, pk):
+    profil = Operateur.objects.filter(user=request.user).first()
+    if profil is None:
+        return HttpResponseForbidden("Profil requis")
+
+    incident = get_object_or_404(Incident, pk=pk)
+    if not incident.is_open:
+        return HttpResponseForbidden("Cet incident est fermé.")
+    numero = {"TECH": 1, "MANAGER": 2, "CEO": 3}[profil.role]
+    ack_field = f"op{numero}_ack"
+    message_field = f"op{numero}_comment"
+    saved_field = f"op{numero}_saved_at"
+    if getattr(incident, ack_field):
+        return HttpResponseForbidden("Cet acquittement a déjà été effectué.")
+
+    setattr(incident, ack_field, True)
+    setattr(incident, message_field, request.POST.get("message", ""))
+    setattr(incident, saved_field, timezone.now())
+    incident.save(update_fields=[ack_field, message_field, saved_field])
+    return redirect("incidents")
+
+
+@login_required
 def historique_page(request):
     return render(request, "DHT/historique.html", _contexte())
 
 
 # ---------------- API : mesures ----------------
 @api_view(["GET"])
+@permission_classes([IsAuthenticated])
 def Dlist(request):
-    all_data = Dht11.objects.order_by("-date")[: settings.NB_MESURES_LIVE]
+    all_data = Dht11.objects.order_by("-dt")[: settings.NB_MESURES_LIVE]
+    data = DHT11serialize(all_data, many=True).data
+    return Response({"data": data})
+
+
+@api_view(["GET"])
+def DListPublic(request):
+    all_data = Dht11.objects.order_by("-dt")[: settings.NB_MESURES_LIVE]
     data = DHT11serialize(all_data, many=True).data
     return Response({"data": data})
 
@@ -64,11 +144,56 @@ class Dhtviews(generics.CreateAPIView):
     queryset = Dht11.objects.all()
     serializer_class = DHT11serialize
 
+    @transaction.atomic
     def perform_create(self, serializer):
         data = serializer.save()
         if self.request.headers.get("X-Source") == "formulaire":
             journaliser("mesure", f"Mesure envoyée manuellement : {data.temp} °C, {data.hum} %")
-        verifier_alerte(data.temp)
+        if data.temp is not None:
+            verifier_alerte(data.temp)
+        traiter_mesure(data)
+
+
+class IncidentStatus(APIView):
+    def get(self, request):
+        incident = Incident.objects.filter(is_open=True).order_by("-start_at").first()
+        if not incident:
+            return Response({"is_open": False, "counter": 0})
+        return Response({
+            "id": incident.id,
+            "start_at": incident.start_at,
+            "end_at": incident.end_at,
+            "is_open": incident.is_open,
+            "counter": incident.counter,
+            "max_temp": incident.max_temp,
+            "op1_ack": incident.op1_ack,
+            "op2_ack": incident.op2_ack,
+            "op3_ack": incident.op3_ack,
+            "op1_comment": incident.op1_comment,
+            "op2_comment": incident.op2_comment,
+            "op3_comment": incident.op3_comment,
+        })
+
+
+class IncidentUpdateOperator(APIView):
+    def post(self, request):
+        incident = Incident.objects.filter(is_open=True).order_by("-start_at").first()
+        if not incident:
+            return Response({"error": "no open incident"}, status=400)
+        try:
+            op = int(request.data.get("op", 1))
+        except (TypeError, ValueError):
+            return Response({"error": "invalid operator"}, status=400)
+        if op not in (1, 2, 3):
+            return Response({"error": "invalid operator"}, status=400)
+        ack = bool(request.data.get("ack", False))
+        comment = request.data.get("comment", "")
+        setattr(incident, f"op{op}_ack", ack)
+        setattr(incident, f"op{op}_comment", comment)
+        setattr(incident, f"op{op}_saved_at", timezone.now())
+        incident.save(update_fields=[f"op{op}_ack", f"op{op}_comment", f"op{op}_saved_at"])
+        return Response({"id": incident.id, "is_open": incident.is_open, "counter": incident.counter,
+                         "op": op, "ack": ack, "comment": comment})
 
 
 @api_view(["GET"])
@@ -76,11 +201,10 @@ def resume(request):
     mesures = mesures_periode(None, None)
     if not mesures:
         return Response({"vide": True})
-    _, nb_incidents = analyser(mesures)
     date, temp, hum = mesures[-1]
     return Response({
         "vide": False, "date": date.isoformat(), "temp": temp, "hum": hum,
-        "etat": etat_temperature(temp), "nb_incidents": nb_incidents,
+        "etat": etat_temperature(temp), "nb_incidents": Incident.objects.count(),
     })
 
 
@@ -96,8 +220,8 @@ def api_mesures(request):
     date, temp, hum = brutes[-1]
     return Response({
         "vide": False, "filtre": debut is not None, "total": len(brutes), "pas": pas,
-        "points": [{"date": d.isoformat(), "temp": t, "hum": h} for d, t, h in points],
-        "derniere": {"date": date.isoformat(), "temp": temp, "hum": hum, "etat": etat_temperature(temp)},
+        "points": [{"dt": d.isoformat(), "temp": t, "hum": h} for d, t, h in points],
+        "derniere": {"dt": date.isoformat(), "temp": temp, "hum": hum, "etat": etat_temperature(temp)},
     })
 
 
@@ -106,8 +230,25 @@ def api_incidents(request):
     debut, fin, erreur = lire_periode(request)
     if erreur:
         return Response({"error": erreur}, status=400)
-    lignes, nb_incidents = analyser(mesures_periode(debut, fin))
-    lignes.reverse()                      # plus récent en premier (supprimer cette ligne pour l'ordre chronologique)
+    incidents = Incident.objects.all()
+    if debut is not None:
+        incidents = incidents.filter(start_at__gte=debut, start_at__lte=fin)
+    incidents = incidents.order_by("-start_at")
+    lignes = [{
+        "id": incident.id,
+        "start_at": incident.start_at.isoformat(),
+        "end_at": incident.end_at.isoformat() if incident.end_at else None,
+        "is_open": incident.is_open,
+        "counter": incident.counter,
+        "max_temp": incident.max_temp,
+        "op1_ack": incident.op1_ack,
+        "op2_ack": incident.op2_ack,
+        "op3_ack": incident.op3_ack,
+        "op1_comment": incident.op1_comment,
+        "op2_comment": incident.op2_comment,
+        "op3_comment": incident.op3_comment,
+    } for incident in incidents]
+    nb_incidents = len(lignes)
     taille = settings.TAILLE_PAGE_INCIDENTS
     nb_pages = max(1, math.ceil(len(lignes) / taille))
     try:
@@ -149,11 +290,22 @@ def export_csv(request):
         for date, _temp, hum in mesures:
             ecrivain.writerow([local(date), nombre(hum)])
     else:
-        ecrivain.writerow(["Temps", "Température (°C)", "État", "Incident", "Compteur", "Op1", "Op2", "Op3"])
-        lignes, _ = analyser(mesures)
-        for l, (date, _t, _h) in zip(lignes, mesures):
-            ecrivain.writerow([local(date), nombre(l["temp"]), l["etat"], l["incident"],
-                               l["compteur"], l["op1"], l["op2"], l["op3"]])
+        ecrivain.writerow(["ID", "Début", "Fin", "État", "Compteur", "Température max",
+                           "Op1 ACK", "Op2 ACK", "Op3 ACK", "Op1 commentaire", "Op2 commentaire", "Op3 commentaire"])
+        incidents = Incident.objects.all()
+        if debut is not None:
+            incidents = incidents.filter(start_at__gte=debut, start_at__lte=fin)
+        for incident in incidents.order_by("-start_at"):
+            ecrivain.writerow([
+                incident.id,
+                local(incident.start_at),
+                local(incident.end_at) if incident.end_at else "",
+                "Ouvert" if incident.is_open else "Fermé",
+                incident.counter,
+                nombre(incident.max_temp),
+                incident.op1_ack, incident.op2_ack, incident.op3_ack,
+                incident.op1_comment, incident.op2_comment, incident.op3_comment,
+            ])
     journaliser("csv", f"Téléchargement CSV : {noms[type_export]} ({decrire_periode(debut, fin)})")
     return reponse
 

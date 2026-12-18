@@ -12,7 +12,8 @@ Projet réalisé dans le cadre du TP Django / IoT : alertes Gmail et Telegram.
 - Tableau de bord en temps réel (rafraîchi toutes les 5 secondes) :
   - cartes avec la dernière température, la dernière humidité et le nombre d'incidents ;
   - deux graphiques séparés et placés côte à côte (température à gauche, humidité à droite) ;
-  - tableau de suivi des incidents (Temps, Température, Incident, Compteur, Op1, Op2, Op3).
+  - tableau des incidents persistants avec état, extrêmes, durée et acquittements ;
+  - acquittements indépendants pour les rôles TECH, MANAGER et CEO.
 - Alerte automatique par **e-mail Gmail** et par **message Telegram** quand la température dépasse 25 °C.
 
 ## Architecture
@@ -153,31 +154,21 @@ Exemple de réponse de `GET /api/get/` :
 ```json
 {
   "data": [
-    {"id": 3, "temp": 25.5, "hum": 60.0, "date": "2026-11-11T21:24:24.167110Z"}
+    {"id": 3, "temp": 25.5, "hum": 60.0, "dt": "2026-11-11T21:24:24.167110Z"}
   ]
 }
 ```
 
-## Détection des incidents (tableau de bord)
+## Détection des incidents
 
-Le tableau de suivi applique les règles suivantes à chaque mesure :
+Les incidents sont enregistrés dans le modèle Django `Incident`.
 
-| Colonne | Règle |
-|---|---|
-| **Incident** | 1 si la température est supérieure au seuil maximum ou inférieure au seuil minimum, sinon 0 |
-| **Compteur** | +1 à chaque mesure consécutive en incident, remis à 0 quand la température redevient normale |
-| **Op1 / Op2 / Op3** | passent à 1 quand le compteur atteint respectivement 1, 4 et 7 |
-
-Un **incident** correspond à un épisode complet : le nombre d'incidents affiché est le nombre de fois où le compteur passe à 1.
-
-Les réglages sont au début du script de `DHT/templates/DHT/dashboard.html` :
-
-```javascript
-const SEUIL_MAX = 25;       // incident si température > SEUIL_MAX
-const SEUIL_MIN = 15;       // ou si température < SEUIL_MIN
-const NIVEAUX = [1, 4, 7];  // compteur à atteindre pour Op1, Op2, Op3
-const MAX_LIGNES = 15;      // nombre de lignes affichées dans le tableau
-```
+- Une première mesure strictement inférieure au seuil minimum ou strictement supérieure au seuil maximum ouvre un incident.
+- Les températures hors seuil incrémentent `counter` et mettent à jour `max_temp`.
+- Une mesure revenue dans la plage normale clôture l'incident.
+- Une mesure `null` ne modifie pas l'état des incidents.
+- Les seuils sont configurés dans `projet/settings.py` avec `SEUIL_INCIDENT_MIN` et `SEUIL_INCIDENT_MAX`.
+- Les acquittements `op1_ack`, `op2_ack` et `op3_ack` sont associés aux rôles TECH, MANAGER et CEO.
 
 ## Structure du projet
 

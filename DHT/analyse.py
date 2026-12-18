@@ -55,12 +55,12 @@ def decrire_periode(debut, fin):
 
 def mesures_periode(debut, fin):
     """Mesures en ordre chronologique : liste de (date, temp, hum)."""
-    base = Dht11.objects.values_list("date", "temp", "hum")
+    base = Dht11.objects.values_list("dt", "temp", "hum")
     if debut is None:
-        mesures = list(base.order_by("-date", "-id")[: settings.NB_MESURES_LIVE])
+        mesures = list(base.order_by("-dt", "-id")[: settings.NB_MESURES_LIVE])
         mesures.reverse()
         return mesures
-    return list(base.filter(date__gte=debut, date__lte=fin).order_by("date", "id"))
+    return list(base.filter(dt__gte=debut, dt__lte=fin).order_by("dt", "id"))
 
 
 def regrouper(mesures):
@@ -83,24 +83,3 @@ def regrouper(mesures):
         moment = datetime.fromtimestamp(t0 + cle * pas, tz=dt_timezone.utc)
         points.append((moment, round(st / n, 1), round(sh / n, 1)))
     return points, pas
-
-
-def analyser(mesures):
-    """mesures : liste chronologique de (date, temp, hum).
-    Retourne (lignes chronologiques, nombre d'incidents)."""
-    n1, n2, n3 = settings.INCIDENT_NIVEAUX
-    compteur = 0
-    nb_incidents = 0
-    lignes = []
-    for date, temp, _hum in mesures:
-        etat = etat_temperature(temp)
-        incident = 0 if etat == "Normal" else 1
-        compteur = compteur + 1 if incident else 0
-        if compteur == 1:
-            nb_incidents += 1
-        lignes.append({
-            "date": date.isoformat(), "temp": temp, "etat": etat,
-            "incident": incident, "compteur": compteur,
-            "op1": int(compteur >= n1), "op2": int(compteur >= n2), "op3": int(compteur >= n3),
-        })
-    return lignes, nb_incidents
