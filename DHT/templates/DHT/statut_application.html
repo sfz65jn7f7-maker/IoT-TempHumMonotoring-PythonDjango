@@ -1,0 +1,26 @@
+{% extends 'DHT/base.html' %}
+{% block title %}Statut application{% endblock %}
+{% block titre %}Statut application{% endblock %}
+{% block content %}
+<div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
+<div class="box">
+  <form method="post">
+    {% csrf_token %}
+    <select name="etat">
+      <option value="ON">ON — En fonctionnement</option>
+      <option value="OFF">OFF — Arrêtée</option>
+      <option value="MAINTENANCE">MAINTENANCE</option>
+    </select>
+    <input name="motif" maxlength="255" placeholder="Motif">
+    <button class="btn" type="submit">Enregistrer</button>
+  </form>
+  <table>
+    <thead><tr><th>Date</th><th>État</th><th>Acteur</th><th>Motif</th></tr></thead>
+    <tbody>
+    {% for s in statuts %}
+      <tr><td>{{ s.cree_a|date:"d/m/Y H:i:s" }}</td><td>{{ s.get_etat_display }}</td><td>{{ s.acteur.username|default:"-" }}</td><td>{{ s.motif }}</td></tr>
+    {% empty %}<tr><td colspan="4">Aucun statut.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

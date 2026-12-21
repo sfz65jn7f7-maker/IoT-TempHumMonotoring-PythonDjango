@@ -1,0 +1,22 @@
+{% extends 'DHT/base.html' %}
+{% block title %}Journal d'audit{% endblock %}
+{% block titre %}Journal d'audit{% endblock %}
+{% block content %}
+<div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
+<div class="box table-wrap">
+  <table>
+    <thead><tr><th>Date</th><th>Acteur</th><th>Action</th><th>Incident</th><th>Détail</th></tr></thead>
+    <tbody>
+    {% for e in evenements %}
+      <tr>
+        <td>{{ e.cree_a|date:"d/m/Y H:i:s" }}</td>
+        <td>{{ e.acteur.username|default:"Système" }}</td>
+        <td>{{ e.get_action_display }}</td>
+        <td>{% if e.incident %}#{{ e.incident.id }}{% else %}-{% endif %}</td>
+        <td>{{ e.detail }}</td>
+      </tr>
+    {% empty %}<tr><td colspan="5">Aucun événement.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

@@ -19,9 +19,10 @@ from django.db import transaction
 from .alertes import verifier_alerte
 from .analyse import (decrire_periode, etat_temperature, journaliser,
                       lire_periode, mesures_periode, regrouper)
-from .models import Action, Dht11, Incident, Operateur
+from .models import (Action, Dht11, Incident, JournalAudit, MessageIncident,
+                     Operateur, StatutApplication)
 from .serializers import DHT11serialize
-from .services import traiter_mesure
+from .services import journaliser_audit, traiter_mesure
 
 
 def _contexte():
@@ -85,14 +86,66 @@ def incidents_page(request):
 
 @login_required
 def incident_archive(request):
-    incidents = Incident.objects.filter(is_open=False).order_by("-end_at")
-    return render(request, "DHT/incident_archive.html", {"incidents": incidents})
+    incidents = Incident.objects.filter(is_open=False)
+    debut = request.GET.get("debut")
+    fin = request.GET.get("fin")
+    if debut:
+        incidents = incidents.filter(start_at__date__gte=debut)
+    if fin:
+        incidents = incidents.filter(start_at__date__lte=fin)
+    incidents = incidents.order_by("-end_at")
+    return render(request, "DHT/incident_archive.html", {
+        "incidents": incidents,
+        "debut": debut or "",
+        "fin": fin or "",
+    })
 
 
 @login_required
 def incident_detail(request, pk):
     incident = get_object_or_404(Incident, pk=pk)
-    return render(request, "DHT/incident_detail.html", {"incident": incident})
+    return render(request, "DHT/incident_detail.html", {
+        "incident": incident,
+        "messages": incident.messages.select_related("auteur").all(),
+    })
+
+
+@login_required
+def journal_audit(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Réservé à l'administrateur")
+    return render(request, "DHT/journal_audit.html", {
+        "evenements": JournalAudit.objects.select_related("acteur", "incident").all()[:500],
+    })
+
+
+@login_required
+def statut_application(request):
+    if not request.user.is_staff:
+        return HttpResponseForbidden("Réservé à l'administrateur")
+    if request.method == "POST":
+        etat = request.POST.get("etat")
+        if etat not in dict(StatutApplication.Etat.choices):
+            return HttpResponseForbidden("État invalide")
+        StatutApplication.objects.create(etat=etat, acteur=request.user, motif=request.POST.get("motif", "").strip())
+        journaliser_audit("STATUT_APP", f"Application {etat}", acteur=request.user)
+    return render(request, "DHT/statut_application.html", {
+        "statuts": StatutApplication.objects.select_related("acteur").all()[:100],
+    })
+
+
+@login_required
+@require_POST
+def message_incident(request, pk):
+    profil = Operateur.objects.filter(user=request.user).first()
+    if profil is None:
+        return HttpResponseForbidden("Profil requis")
+    incident = get_object_or_404(Incident, pk=pk)
+    texte = request.POST.get("texte", "").strip()
+    if texte:
+        MessageIncident.objects.create(incident=incident, auteur=request.user, texte=texte)
+        journaliser_audit("MESSAGE", texte[:500], acteur=request.user, incident=incident)
+    return redirect("incident_detail", pk=pk)
 
 
 @login_required
@@ -116,6 +169,7 @@ def acquitter(request, pk):
     setattr(incident, message_field, request.POST.get("message", ""))
     setattr(incident, saved_field, timezone.now())
     incident.save(update_fields=[ack_field, message_field, saved_field])
+    journaliser_audit("ACK", f"{ack_field} validé", acteur=request.user, incident=incident)
     return redirect("incidents")
 
 

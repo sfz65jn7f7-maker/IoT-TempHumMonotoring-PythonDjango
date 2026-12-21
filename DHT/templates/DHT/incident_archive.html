@@ -5,20 +5,27 @@
 {% block content %}
 <div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
 <div class="box">
+  <form method="get">
+    <label>Du <input type="date" name="debut" value="{{ debut }}"></label>
+    <label>Au <input type="date" name="fin" value="{{ fin }}"></label>
+    <button class="btn" type="submit">Filtrer</button>
+  </form>
   <table>
-    <thead><tr><th>ID</th><th>Début</th><th>Fin</th><th>Max Temp</th><th>Compteur</th><th>Détails</th></tr></thead>
+    <thead><tr><th>ID</th><th>Début</th><th>Fin</th><th>Min</th><th>Max</th><th>Durée</th><th>Compteur</th><th>Détails</th></tr></thead>
     <tbody>
     {% for inc in incidents %}
       <tr>
         <td>#{{ inc.id }}</td>
         <td>{{ inc.start_at|date:"d/m/Y H:i:s" }}</td>
         <td>{{ inc.end_at|date:"d/m/Y H:i:s" }}</td>
+        <td>{{ inc.min_temp|default:"-" }} °C</td>
         <td>{{ inc.max_temp }} °C</td>
+        <td>{{ inc.duree_humaine }}</td>
         <td>{{ inc.counter }}</td>
         <td><a href="{% url 'incident_detail' inc.id %}">Voir</a></td>
       </tr>
     {% empty %}
-      <tr><td colspan="6">Aucun incident archivé.</td></tr>
+      <tr><td colspan="8">Aucun incident archivé.</td></tr>
     {% endfor %}
     </tbody>
   </table>

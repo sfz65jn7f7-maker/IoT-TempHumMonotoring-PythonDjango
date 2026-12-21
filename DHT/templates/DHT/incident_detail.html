@@ -9,7 +9,9 @@
   <p><b>Début :</b> {{ incident.start_at|date:"d/m/Y H:i:s" }}</p>
   <p><b>Fin :</b> {{ incident.end_at|date:"d/m/Y H:i:s"|default:"-" }}</p>
   <p><b>Temp max :</b> {{ incident.max_temp }} °C</p>
+  <p><b>Temp min :</b> {{ incident.min_temp|default:"-" }} °C</p>
   <p><b>Compteur :</b> {{ incident.counter }}</p>
+  <p><b>Âge / durée :</b> {{ incident.duree_humaine }}</p>
   <hr>
   <p><b>Opérateur 1 — TECH / Technical Fridge Manager ACK :</b> {{ incident.op1_ack }}</p>
   <p><b>Opérateur 1 — TECH / Technical Fridge Manager commentaire :</b> {{ incident.op1_comment|default:"-" }}</p>
@@ -17,5 +19,15 @@
   <p><b>Opérateur 2 — MANAGER / Fridge Manager commentaire :</b> {{ incident.op2_comment|default:"-" }}</p>
   <p><b>Opérateur 3 — CEO / CEO ACK :</b> {{ incident.op3_ack }}</p>
   <p><b>Opérateur 3 — CEO / CEO commentaire :</b> {{ incident.op3_comment|default:"-" }}</p>
+  <hr>
+  <h2>Discussion opérateurs</h2>
+  {% for message in messages %}
+    <p><b>{{ message.auteur.username|default:"Utilisateur supprimé" }}</b> — {{ message.cree_a|date:"d/m/Y H:i:s" }}<br>{{ message.texte }}</p>
+  {% empty %}<p>Aucun message.</p>{% endfor %}
+  <form method="post" action="{% url 'message_incident' incident.pk %}">
+    {% csrf_token %}
+    <textarea name="texte" required placeholder="Votre message à tous les opérateurs"></textarea>
+    <button type="submit">Envoyer</button>
+  </form>
 </div>
 {% endblock %}
