@@ -2,7 +2,14 @@
 {% block title %}Journal d'audit{% endblock %}
 {% block titre %}Journal d'audit{% endblock %}
 {% block content %}
-<div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
+<div class="outils">
+  <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+  <span class="espace"></span>
+  <form method="post" action="{% url 'journal_audit_vider' %}" onsubmit="return confirm('Vider définitivement tout le journal d\'audit ?');">
+    {% csrf_token %}
+    <button class="btn rouge" type="submit">Vider le journal d'audit</button>
+  </form>
+</div>
 <div class="box table-wrap">
   <table>
     <thead><tr><th>Date</th><th>Acteur</th><th>Action</th><th>Incident</th><th>Détail</th></tr></thead>

@@ -2,7 +2,14 @@
 {% block title %}Statut application{% endblock %}
 {% block titre %}Statut application{% endblock %}
 {% block content %}
-<div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
+<div class="outils">
+  <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+  <span class="espace"></span>
+  <form method="post" action="{% url 'statut_application_vider' %}" onsubmit="return confirm('Vider définitivement tous les statuts application ?');">
+    {% csrf_token %}
+    <button class="btn rouge" type="submit">Vider les statuts application</button>
+  </form>
+</div>
 <div class="box">
   <form method="post">
     {% csrf_token %}

@@ -56,7 +56,7 @@
   <header class="haut">
     <div>{% block gauche %}<a class="btn secondary" href="{% url 'historique' %}">Historique</a>{% endblock %}</div>
     <h1>{% block titre %}Température et humidité en temps réel{% endblock %}</h1>
-    <div class="droite"><button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button></div>
+    <div class="droite">{% block droite %}<button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button>{% endblock %}</div>
   </header>
 
   {% block content %}{% endblock %}

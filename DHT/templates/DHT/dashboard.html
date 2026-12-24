@@ -1,4 +1,17 @@
 {% extends 'DHT/base.html' %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block gauche %}
+  <div style="display:flex; gap:8px; flex-wrap:wrap;">
+    <a class="btn secondary" href="{% url 'journal_audit' %}">Journal d'audit</a>
+    <a class="btn secondary" href="{% url 'statut_application' %}">Statut application</a>
+  </div>
+{% endblock %}
+{% block droite %}
+  <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
+    <a class="btn secondary" href="{% url 'historique' %}">Historique</a>
+    <button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button>
+  </div>
+{% endblock %}
 {% block head %}
 <style>
   .led-barre { display: flex; justify-content: center; align-items: center; gap: 10px; }
@@ -17,6 +30,8 @@
   .b-details { display: flex; flex-direction: column; gap: 6px; }
   .b-form { display: flex; gap: 12px; flex-wrap: wrap; flex: 1; }
   .b-form input { width: 190px; max-width: 100%; }
+  .actions-incidents { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+  .actions-incidents .btn { text-align: center; }
 </style>
 {% endblock %}
 
@@ -72,7 +87,10 @@
           <div class="petit">Compteur : <b id="incidentCounter">0</b></div>
         </div>
       </div>
-      <a class="btn" href="{% url 'incidents' %}">Voir le tableau de suivi</a>
+      <div class="actions-incidents">
+        <a class="btn" href="{% url 'incidents' %}">Voir le tableau de suivi</a>
+        <a class="btn" href="{% url 'incident_archive' %}">Voir les archives des incidents</a>
+      </div>
     </section>
 
     <section class="bandeau" id="operateursIncident">

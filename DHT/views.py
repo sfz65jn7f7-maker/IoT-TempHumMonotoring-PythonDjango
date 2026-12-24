@@ -112,17 +112,27 @@ def incident_detail(request, pk):
 
 @login_required
 def journal_audit(request):
-    if not request.user.is_staff:
-        return HttpResponseForbidden("Réservé à l'administrateur")
+    if not request.user.is_staff and not Operateur.objects.filter(user=request.user).exists():
+        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
     return render(request, "DHT/journal_audit.html", {
         "evenements": JournalAudit.objects.select_related("acteur", "incident").all()[:500],
     })
 
 
 @login_required
+@require_POST
+def journal_audit_vider(request):
+    if not request.user.is_staff and not Operateur.objects.filter(user=request.user).exists():
+        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
+    JournalAudit.objects.all().delete()
+    return redirect("journal_audit")
+
+
+@login_required
 def statut_application(request):
-    if not request.user.is_staff:
-        return HttpResponseForbidden("Réservé à l'administrateur")
+    profil_autorise = Operateur.objects.filter(user=request.user).exists()
+    if not request.user.is_staff and not profil_autorise:
+        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
     if request.method == "POST":
         etat = request.POST.get("etat")
         if etat not in dict(StatutApplication.Etat.choices):
@@ -132,6 +142,15 @@ def statut_application(request):
     return render(request, "DHT/statut_application.html", {
         "statuts": StatutApplication.objects.select_related("acteur").all()[:100],
     })
+
+
+@login_required
+@require_POST
+def statut_application_vider(request):
+    if not request.user.is_staff and not Operateur.objects.filter(user=request.user).exists():
+        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
+    StatutApplication.objects.all().delete()
+    return redirect("statut_application")
 
 
 @login_required

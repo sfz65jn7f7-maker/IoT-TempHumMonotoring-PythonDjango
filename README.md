@@ -231,4 +231,4 @@ Python, Django, Django REST Framework, SQLite, Chart.js, Arduino (C++), ESP8266,
 
 ## Auteur
 
-[Votre nom] , GSI.
+Lotfi DAHOU , GSI.
