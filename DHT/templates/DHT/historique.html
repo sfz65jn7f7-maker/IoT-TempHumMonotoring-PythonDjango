@@ -20,7 +20,11 @@
 
 {% block scripts %}
 <script>
-  const TYPES = { page: 'Page', csv: 'CSV', mesure: 'Mesure', led: 'LED', filtre: 'Filtre' };
+  const TYPES = {
+    page: 'Page', csv: 'CSV', mesure: 'Mesure', led: 'LED', filtre: 'Filtre',
+    connexion: 'Connexion', deconnexion: 'Déconnexion',
+    statut_application: 'Statut application', suppression: 'Suppression'
+  };
 
   async function charger() {
     try {

@@ -1,5 +1,6 @@
 import csv
 import math
+from functools import wraps
 
 import paho.mqtt.publish as publish
 from django.conf import settings
@@ -32,11 +33,30 @@ def _contexte():
     }
 
 
+def operateur_required(view_func):
+    @wraps(view_func)
+    @login_required
+    def wrapped(request, *args, **kwargs):
+        if request.user.is_staff or request.user.is_superuser:
+            return HttpResponseForbidden("Les administrateurs ne peuvent pas accéder à l'application")
+        if not Operateur.objects.filter(user=request.user).exists():
+            return HttpResponseForbidden("Profil opérateur requis")
+        return view_func(request, *args, **kwargs)
+    return wrapped
+
+
+def utilisateur_est_operateur(request):
+    utilisateur = request.user
+    if not utilisateur.is_authenticated or utilisateur.is_staff or utilisateur.is_superuser:
+        return False
+    return Operateur.objects.filter(user=utilisateur).exists()
+
+
 def test(request):
     return HttpResponse("je suis lotfi")
 
 
-@login_required
+@operateur_required
 def latest_json(request):
     last = Dht11.objects.order_by("-dt").first()
     if not last:
@@ -49,26 +69,41 @@ def latest_json(request):
 
 
 # ---------------- Pages ----------------
-@login_required
+@operateur_required
 def dashboard(request):
     contexte = _contexte()
     contexte["profil"] = Operateur.objects.filter(user=request.user).first()
     return render(request, "DHT/dashboard.html", contexte)
 
 
-@login_required
+@operateur_required
+@require_POST
+def mesures_vider(request):
+    nombre = Dht11.objects.count()
+    Dht11.objects.all().delete()
+    journaliser("suppression", f"{request.user.username} : Vidage mesures - {nombre} ligne(s)")
+    return JsonResponse({"ok": True, "nombre": nombre})
+
+
+@operateur_required
+@api_view(["GET"])
+def mesures_count(request):
+    return Response({"count": Dht11.objects.count()})
+
+
+@operateur_required
 def temperature_page(request):
     journaliser("page", "Ouverture : graphique de la température")
     return render(request, "DHT/temperature.html", _contexte())
 
 
-@login_required
+@operateur_required
 def humidite_page(request):
     journaliser("page", "Ouverture : graphique de l'humidité")
     return render(request, "DHT/humidite.html", _contexte())
 
 
-@login_required
+@operateur_required
 def incidents_page(request):
     profil = Operateur.objects.filter(user=request.user).first()
     if profil is None:
@@ -84,8 +119,18 @@ def incidents_page(request):
     })
 
 
-@login_required
+@operateur_required
+@require_POST
+def incidents_vider(request):
+    nombre = Incident.objects.count()
+    Incident.objects.all().delete()
+    journaliser("suppression", f"{request.user.username} : Vidage tous incidents - {nombre} élément(s)")
+    return redirect("incidents")
+
+
+@operateur_required
 def incident_archive(request):
+    journaliser("page", "Ouverture : archives des incidents")
     incidents = Incident.objects.filter(is_open=False)
     debut = request.GET.get("debut")
     fin = request.GET.get("fin")
@@ -101,7 +146,17 @@ def incident_archive(request):
     })
 
 
-@login_required
+@operateur_required
+@require_POST
+def incident_archive_vider(request):
+    incidents_fermes = Incident.objects.filter(is_open=False)
+    nombre = incidents_fermes.count()
+    incidents_fermes.delete()
+    journaliser("suppression", f"{request.user.username} : Vidage archives incidents - {nombre} élément(s)")
+    return redirect("incident_archive")
+
+
+@operateur_required
 def incident_detail(request, pk):
     incident = get_object_or_404(Incident, pk=pk)
     return render(request, "DHT/incident_detail.html", {
@@ -110,50 +165,49 @@ def incident_detail(request, pk):
     })
 
 
-@login_required
+@operateur_required
 def journal_audit(request):
-    if not request.user.is_staff and not Operateur.objects.filter(user=request.user).exists():
-        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
+    journaliser("page", "Ouverture : journal d'audit")
     return render(request, "DHT/journal_audit.html", {
         "evenements": JournalAudit.objects.select_related("acteur", "incident").all()[:500],
     })
 
 
-@login_required
+@operateur_required
 @require_POST
 def journal_audit_vider(request):
-    if not request.user.is_staff and not Operateur.objects.filter(user=request.user).exists():
-        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
+    nombre = JournalAudit.objects.count()
     JournalAudit.objects.all().delete()
+    journaliser("suppression", f"{request.user.username} : Vidage journal d'audit - {nombre} élément(s)")
     return redirect("journal_audit")
 
 
-@login_required
+@operateur_required
 def statut_application(request):
-    profil_autorise = Operateur.objects.filter(user=request.user).exists()
-    if not request.user.is_staff and not profil_autorise:
-        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
     if request.method == "POST":
         etat = request.POST.get("etat")
         if etat not in dict(StatutApplication.Etat.choices):
             return HttpResponseForbidden("État invalide")
         StatutApplication.objects.create(etat=etat, acteur=request.user, motif=request.POST.get("motif", "").strip())
         journaliser_audit("STATUT_APP", f"Application {etat}", acteur=request.user)
+        journaliser("statut_application", f"{request.user.username} : Application {etat}")
+    else:
+        journaliser("page", "Ouverture : statut application")
     return render(request, "DHT/statut_application.html", {
         "statuts": StatutApplication.objects.select_related("acteur").all()[:100],
     })
 
 
-@login_required
+@operateur_required
 @require_POST
 def statut_application_vider(request):
-    if not request.user.is_staff and not Operateur.objects.filter(user=request.user).exists():
-        return HttpResponseForbidden("Accès réservé aux utilisateurs autorisés")
+    nombre = StatutApplication.objects.count()
     StatutApplication.objects.all().delete()
+    journaliser("suppression", f"{request.user.username} : Vidage statuts application - {nombre} élément(s)")
     return redirect("statut_application")
 
 
-@login_required
+@operateur_required
 @require_POST
 def message_incident(request, pk):
     profil = Operateur.objects.filter(user=request.user).first()
@@ -167,7 +221,7 @@ def message_incident(request, pk):
     return redirect("incident_detail", pk=pk)
 
 
-@login_required
+@operateur_required
 @require_POST
 def acquitter(request, pk):
     profil = Operateur.objects.filter(user=request.user).first()
@@ -192,7 +246,7 @@ def acquitter(request, pk):
     return redirect("incidents")
 
 
-@login_required
+@operateur_required
 def historique_page(request):
     return render(request, "DHT/historique.html", _contexte())
 
@@ -229,6 +283,8 @@ class Dhtviews(generics.CreateAPIView):
 
 class IncidentStatus(APIView):
     def get(self, request):
+        if not utilisateur_est_operateur(request):
+            return Response({"error": "Accès réservé aux opérateurs"}, status=403)
         incident = Incident.objects.filter(is_open=True).order_by("-start_at").first()
         if not incident:
             return Response({"is_open": False, "counter": 0})
@@ -250,6 +306,8 @@ class IncidentStatus(APIView):
 
 class IncidentUpdateOperator(APIView):
     def post(self, request):
+        if not utilisateur_est_operateur(request):
+            return Response({"error": "Accès réservé aux opérateurs"}, status=403)
         incident = Incident.objects.filter(is_open=True).order_by("-start_at").first()
         if not incident:
             return Response({"error": "no open incident"}, status=400)

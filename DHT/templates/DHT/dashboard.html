@@ -9,6 +9,8 @@
 {% block droite %}
   <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
     <a class="btn secondary" href="{% url 'historique' %}">Historique</a>
+    <button class="btn secondary" id="viderMesures" type="button">Vider mesures</button>
+    <button class="btn secondary" id="nombreMesures" type="button">Nombre mesures</button>
     <button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button>
   </div>
 {% endblock %}
@@ -118,6 +120,28 @@
 
 {% block scripts %}
 <script>
+  $('viderMesures').addEventListener('click', async function () {
+    if (!confirm('Supprimer toutes les mesures température/humidité ?')) return;
+    const res = await envoyer('/mesures/vider/', {}, {});
+    if (res.ok) {
+      alert('Toutes les mesures ont été supprimées.');
+      refresh();
+    } else {
+      alert('Erreur lors de la suppression des mesures.');
+    }
+  });
+
+  $('nombreMesures').addEventListener('click', async function () {
+    try {
+      const res = await fetch('/mesures/count/');
+      const d = await res.json();
+      if (!res.ok) throw new Error();
+      alert('Nombre de mesures : ' + d.count);
+    } catch (e) {
+      alert('Impossible de lire le nombre de mesures.');
+    }
+  });
+
   // ---------- Mesures ----------
   async function refresh() {
     try {

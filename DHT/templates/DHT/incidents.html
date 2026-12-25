@@ -5,6 +5,11 @@
 {% block content %}
 <div class="outils">
   <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+  <span class="espace"></span>
+  <form method="post" action="{% url 'incidents_vider' %}" onsubmit="return confirm('Vider définitivement tous les incidents ouverts et fermés ?');">
+    {% csrf_token %}
+    <button class="btn rouge" type="submit">Vider tous les incidents</button>
+  </form>
 </div>
 
 <div class="box">

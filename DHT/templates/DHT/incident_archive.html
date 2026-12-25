@@ -3,7 +3,14 @@
 {% block titre %}Archives des incidents{% endblock %}
 
 {% block content %}
-<div class="outils"><a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a></div>
+<div class="outils">
+  <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+  <span class="espace"></span>
+  <form method="post" action="{% url 'incident_archive_vider' %}" onsubmit="return confirm('Vider définitivement toutes les archives d’incidents fermés ?');">
+    {% csrf_token %}
+    <button class="btn rouge" type="submit">Vider les archives des incidents</button>
+  </form>
+</div>
 <div class="box">
   <form method="get">
     <label>Du <input type="date" name="debut" value="{{ debut }}"></label>
