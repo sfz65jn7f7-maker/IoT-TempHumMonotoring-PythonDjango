@@ -23,6 +23,7 @@ urlpatterns = [
     path("journal-audit/vider/", views.journal_audit_vider, name="journal_audit_vider"),
     path("statut-application/", views.statut_application, name="statut_application"),
     path("statut-application/vider/", views.statut_application_vider, name="statut_application_vider"),
+    path("etats-systeme/", views.etats_systeme, name="etats_systeme"),
     path("incident/status/", views.IncidentStatus.as_view(), name="incident_status"),
     path("incident/update/", views.IncidentUpdateOperator.as_view(), name="incident_update"),
     path("historique/", views.historique_page, name="historique"),

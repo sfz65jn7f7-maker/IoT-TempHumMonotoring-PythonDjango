@@ -1,5 +1,6 @@
 import csv
 import math
+import socket
 from datetime import timedelta
 from functools import wraps
 
@@ -26,6 +27,7 @@ from .models import (Action, Dht11, Incident, JournalAudit, MessageIncident,
 from .serializers import DHT11serialize
 from .services import journaliser_audit, traiter_mesure
 from .ml_service import predire_temperature
+from .system_status import lire_etat_mqtt
 
 
 def _contexte():
@@ -219,6 +221,54 @@ def statut_application(request):
         journaliser("page", "Ouverture : statut application")
     return render(request, "DHT/statut_application.html", {
         "statuts": StatutApplication.objects.select_related("acteur").all()[:100],
+    })
+
+
+@operateur_required
+def etats_systeme(request):
+    journaliser("page", "Ouverture : états système")
+
+    service_actif = True
+    try:
+        Dht11.objects.count()
+    except Exception:
+        service_actif = False
+
+    broker_actif = False
+    try:
+        with socket.create_connection((settings.MQTT_HOST, settings.MQTT_PORT), timeout=1):
+            broker_actif = True
+    except OSError:
+        broker_actif = False
+
+    mqtt_status = lire_etat_mqtt()
+    subscriber_actif = (
+        mqtt_status is not None
+        and mqtt_status.get("etat") == "CONNECTE"
+        and mqtt_status.get("age", timedelta(days=999)) < timedelta(seconds=15)
+    )
+
+    derniere = Dht11.objects.filter(temp__isnull=False).order_by("-dt").first()
+    capteur_actif = False
+    capteur_detail = "Aucune mesure reçue"
+    if derniere is not None:
+        age = timezone.now() - derniere.dt
+        if age < timedelta(seconds=60):
+            capteur_actif = True
+            capteur_detail = "Mesure récente"
+        elif age < timedelta(seconds=300):
+            capteur_detail = "Mesures retardées"
+        else:
+            capteur_detail = "Aucune mesure récente"
+
+    return render(request, "DHT/etats_systeme.html", {
+        "service_actif": service_actif,
+        "broker_actif": broker_actif,
+        "subscriber_actif": subscriber_actif,
+        "mqtt_status": mqtt_status,
+        "capteur_actif": capteur_actif,
+        "capteur_detail": capteur_detail,
+        "derniere_mesure": derniere,
     })
 
 

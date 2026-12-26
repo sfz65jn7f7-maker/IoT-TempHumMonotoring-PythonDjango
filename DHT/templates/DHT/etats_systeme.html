@@ -1,0 +1,79 @@
+{% extends 'DHT/base.html' %}
+{% block title %}États système{% endblock %}
+{% block titre %}États système{% endblock %}
+
+{% block content %}
+<style>
+  .etat-cadre {
+    width: 720px;
+    min-height: 360px;
+    margin: 20px auto 0;
+    background: var(--carte);
+    border: 1px solid var(--bord);
+    border-radius: 14px;
+    box-shadow: 0 2px 10px var(--ombre);
+    padding: 24px;
+  }
+  .etat-ligne {
+    display: grid;
+    grid-template-columns: 180px 110px 1fr;
+    align-items: center;
+    gap: 16px;
+    padding: 18px 0;
+    border-bottom: 1px solid var(--bord);
+  }
+  .etat-ligne:last-child { border-bottom: 0; }
+  .etat-badge {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 999px;
+    color: #fff;
+    font-weight: bold;
+    text-align: center;
+  }
+  .etat-badge.ok { background: #1b7a3d; }
+  .etat-badge.erreur { background: #c0392b; }
+  .etat-badge.info { background: #1b7fd0; }
+  .etat-detail { color: var(--texte2); font-size: 14px; }
+</style>
+
+<div class="outils">
+  <a class="btn secondary" href="{% url 'dashboard' %}">← Retour</a>
+</div>
+
+<div class="etat-cadre">
+  <div class="etat-ligne">
+    <b>Service Django</b>
+    <span class="etat-badge {% if service_actif %}ok{% else %}erreur{% endif %}">
+      {% if service_actif %}Actif{% else %}Inactif{% endif %}
+    </span>
+    <div class="etat-detail">
+      {% if service_actif %}Page accessible et base de données répondante.{% else %}Base de données indisponible.{% endif %}
+    </div>
+  </div>
+
+  <div class="etat-ligne">
+    <b>Broker MQTT / subscriber</b>
+    <span class="etat-badge {% if broker_actif and subscriber_actif %}ok{% elif broker_actif %}info{% else %}erreur{% endif %}">
+      {% if broker_actif and subscriber_actif %}Actif{% elif broker_actif %}Broker joignable{% else %}Injoignable{% endif %}
+    </span>
+    <div class="etat-detail">
+      {% if mqtt_status %}Subscriber : {{ mqtt_status.etat }} — {{ mqtt_status.detail }}{% else %}Aucun état subscriber enregistré.{% endif %}
+    </div>
+  </div>
+
+  <div class="etat-ligne">
+    <b>Capteur ESP8266 / DHT11</b>
+    <span class="etat-badge {% if capteur_actif %}ok{% elif derniere_mesure %}info{% else %}erreur{% endif %}">
+      {% if capteur_actif %}Actif{% elif derniere_mesure %}Retardé / inconnu{% else %}Inconnu{% endif %}
+    </span>
+    <div class="etat-detail">
+      {{ capteur_detail }}.
+      {% if derniere_mesure %}
+        Dernière mesure : {{ derniere_mesure.dt|date:"d/m/Y H:i:s" }} —
+        {{ derniere_mesure.temp|default:"-" }} °C / {{ derniere_mesure.hum|default:"-" }} %.
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
