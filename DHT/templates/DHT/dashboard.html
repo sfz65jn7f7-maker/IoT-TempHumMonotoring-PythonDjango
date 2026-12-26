@@ -85,6 +85,17 @@
     </section>
 
     <section class="bandeau">
+      <div class="b-titre">Prévision température</div>
+      <div class="b-corps">
+        <div class="gros v-temp" id="predictionTemp">--</div>
+        <div class="b-details">
+          <div id="predictionEtat">Historique insuffisant</div>
+          <div class="petit" id="predictionDate">Prévue dans 15 minutes</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="bandeau">
       <div class="b-titre">Incidents détectés</div>
       <div class="b-corps">
         <div class="gros v-inc" id="nbInc">--</div>
@@ -185,8 +196,25 @@
       $('humDate').textContent = 'Mesure du ' + fmtDate(d.timestamp);
       $('status').textContent = 'Dernière mesure : ' + fmtDate(d.timestamp);
       await refreshIncidentStatus();
+      await refreshPrediction();
     } catch (e) {
       $('status').textContent = 'Erreur de connexion au serveur';
+    }
+  }
+
+  async function refreshPrediction() {
+    try {
+      const res = await fetch('/api/prediction-temperature/');
+      const d = await res.json();
+      if (!d.disponible) {
+        $('predictionTemp').textContent = '--';
+        $('predictionEtat').textContent = d.erreur || 'Prédiction indisponible';
+        return;
+      }
+      $('predictionTemp').textContent = d.temperature_prevue.toFixed(1) + ' °C';
+      $('predictionEtat').textContent = d.alerte_preventive ? 'Alerte préventive' : 'Normal';
+    } catch (e) {
+      $('predictionEtat').textContent = 'Prédiction indisponible';
     }
   }
 

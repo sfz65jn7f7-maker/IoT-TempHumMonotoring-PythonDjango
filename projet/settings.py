@@ -154,3 +154,7 @@ SEUIL_ALERTE_MAX = 25
 NB_MESURES_LIVE = 50              # nombre de mesures en mode temps réel
 MAX_POINTS_GRAPHIQUE = 500        # au-delà : moyenne par tranche de temps
 TAILLE_PAGE_INCIDENTS = 10        # lignes par page du tableau
+
+# --- Prédiction température ---
+ML_MODELE_PREDICT_TEMPERATURE = BASE_DIR / "DHT" / "ml" / "temperature_rf.joblib"
+ML_HORIZON_MINUTES = 15

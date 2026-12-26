@@ -8,6 +8,7 @@ urlpatterns = [
     path("", views.dashboard, name="dashboard"),
     path("mesures/vider/", views.mesures_vider, name="mesures_vider"),
     path("mesures/count/", views.mesures_count, name="mesures_count"),
+    path("api/prediction-temperature/", views.prediction_temperature, name="prediction_temperature"),
     path("latest/", views.latest_json, name="latest_json"),
     path("temperature/", views.temperature_page, name="temperature"),
     path("humidite/", views.humidite_page, name="humidite"),

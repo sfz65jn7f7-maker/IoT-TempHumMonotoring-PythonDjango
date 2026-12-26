@@ -1,5 +1,6 @@
 import csv
 import math
+from datetime import timedelta
 from functools import wraps
 
 import paho.mqtt.publish as publish
@@ -21,9 +22,10 @@ from .alertes import verifier_alerte
 from .analyse import (decrire_periode, etat_temperature, journaliser,
                       lire_periode, mesures_periode, regrouper)
 from .models import (Action, Dht11, Incident, JournalAudit, MessageIncident,
-                     Operateur, StatutApplication)
+                     Operateur, PredictionTemperature, StatutApplication)
 from .serializers import DHT11serialize
 from .services import journaliser_audit, traiter_mesure
+from .ml_service import predire_temperature
 
 
 def _contexte():
@@ -89,6 +91,28 @@ def mesures_vider(request):
 @api_view(["GET"])
 def mesures_count(request):
     return Response({"count": Dht11.objects.count()})
+
+
+@operateur_required
+@api_view(["GET"])
+def prediction_temperature(request):
+    resultat = predire_temperature()
+    if resultat.get("disponible"):
+        derniere = Dht11.objects.filter(temp__isnull=False).order_by("-dt").first()
+        recente = PredictionTemperature.objects.filter(
+            calcul_a__gte=timezone.now() - timedelta(minutes=1)
+        ).exists()
+        if not recente:
+            PredictionTemperature.objects.create(
+                mesure=derniere,
+                temperature_actuelle=resultat["temperature_actuelle"],
+                humidity_actuelle=resultat["humidity_actuelle"],
+                temperature_prevue=resultat["temperature_prevue"],
+                horizon_minutes=resultat["horizon_minutes"],
+                modele=resultat["modele"],
+                calcul_a=resultat["calcule_a"],
+            )
+    return Response(resultat)
 
 
 @operateur_required

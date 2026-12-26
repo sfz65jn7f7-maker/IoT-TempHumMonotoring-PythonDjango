@@ -112,6 +112,20 @@ class StatutApplication(models.Model):
         ordering = ["-cree_a"]
 
 
+class PredictionTemperature(models.Model):
+    mesure = models.ForeignKey(Dht11, on_delete=models.SET_NULL, null=True, blank=True)
+    temperature_actuelle = models.FloatField()
+    humidity_actuelle = models.FloatField()
+    temperature_prevue = models.FloatField()
+    horizon_minutes = models.IntegerField(default=15)
+    modele = models.CharField(max_length=100, blank=True)
+    calcul_a = models.DateTimeField(default=timezone.now)
+    cree_a = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-cree_a"]
+
+
 class Operateur(models.Model):
     class Role(models.TextChoices):
         TECH = "TECH", "Technical Fridge Manager"
