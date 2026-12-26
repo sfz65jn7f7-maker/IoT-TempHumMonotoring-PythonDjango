@@ -147,7 +147,8 @@ SEUIL_INCIDENT_MIN = 15
 SEUIL_INCIDENT_MAX = 25
 
 # --- Seuil d'alerte (mail et Telegram), indépendant des seuils d'incident ---
-SEUIL_ALERTE = 25
+SEUIL_ALERTE_MIN = 15
+SEUIL_ALERTE_MAX = 25
 
 # --- Affichage ---
 NB_MESURES_LIVE = 50              # nombre de mesures en mode temps réel
