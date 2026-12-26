@@ -7,15 +7,19 @@
   </div>
 {% endblock %}
 {% block droite %}
-  <div style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
-    <a class="btn secondary" href="{% url 'historique' %}">Historique</a>
-    <button class="btn secondary" id="viderMesures" type="button">Vider mesures</button>
-    <button class="btn secondary" id="nombreMesures" type="button">Nombre mesures</button>
-    <button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button>
+  <div id="dashboardActions" style="display:flex; justify-content:flex-end; align-items:center; gap:8px;">
+    <button class="chevron" id="dashboardActionsToggle" type="button" title="Afficher / masquer les actions">▲</button>
+    <div id="dashboardActionsGroupe" style="display:flex; align-items:center; gap:8px; overflow:hidden; max-width:800px; opacity:1; transition:max-width .3s ease, opacity .3s ease;">
+      <a class="btn secondary" href="{% url 'historique' %}">Historique</a>
+      <button class="btn secondary" id="viderMesures" type="button">Vider mesures</button>
+      <button class="btn secondary" id="nombreMesures" type="button">Nombre mesures</button>
+      <button class="btn secondary" id="themeBtn" type="button" title="Changer l'apparence">🌙</button>
+    </div>
   </div>
 {% endblock %}
 {% block head %}
 <style>
+  #dashboardActionsGroupe.ferme { max-width: 0 !important; opacity: 0; pointer-events: none; }
   .led-barre { display: flex; justify-content: center; align-items: center; gap: 10px; }
   .led-groupe { display: flex; align-items: center; gap: 14px; overflow: hidden; white-space: nowrap; max-width: 420px; opacity: 1; transition: max-width .3s ease, opacity .3s ease; }
   .led-groupe.ferme { max-width: 0; opacity: 0; }
@@ -120,6 +124,31 @@
 
 {% block scripts %}
 <script>
+  (function () {
+    var toggle = $('dashboardActionsToggle');
+    var groupe = $('dashboardActionsGroupe');
+    var masque = false;
+
+    function appliquer(enregistrer) {
+      groupe.classList.toggle('ferme', masque);
+      toggle.textContent = masque ? '▼' : '▲';
+      toggle.title = masque ? 'Afficher les actions' : 'Masquer les actions';
+      if (enregistrer) {
+        try { localStorage.setItem('dashboard_actions_masquee', masque ? '1' : '0'); } catch (e) {}
+      }
+    }
+
+    toggle.addEventListener('click', function () {
+      masque = !masque;
+      appliquer(true);
+    });
+
+    try {
+      masque = localStorage.getItem('dashboard_actions_masquee') === '1';
+    } catch (e) {}
+    appliquer(false);
+  }());
+
   $('viderMesures').addEventListener('click', async function () {
     if (!confirm('Supprimer toutes les mesures température/humidité ?')) return;
     const res = await envoyer('/mesures/vider/', {}, {});
