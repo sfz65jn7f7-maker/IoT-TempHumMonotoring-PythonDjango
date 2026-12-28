@@ -2,16 +2,31 @@ from django.conf import settings
 
 from django.utils import timezone
 
+from .analyse import journaliser
 from .models import Incident, JournalAudit
+
+HISTORIQUE_ACTIONS = {
+    "ACK": "accuse_reception",
+    "MESSAGE": "message_operateur",
+    "INCIDENT_OUVERT": "incident_ouvert",
+    "INCIDENT_FERME": "incident_ferme",
+}
 
 
 def journaliser_audit(action, detail="", acteur=None, incident=None):
-    return JournalAudit.objects.create(
+    evenement = JournalAudit.objects.create(
         action=action,
         detail=detail,
         acteur=acteur,
         incident=incident,
     )
+    type_historique = HISTORIQUE_ACTIONS.get(action)
+    if type_historique:
+        qui = acteur.username if acteur is not None else "Système"
+        incident_txt = f"incident #{incident.pk}" if incident is not None else ""
+        texte = " — ".join(partie for partie in (qui, incident_txt, detail) if partie)
+        journaliser(type_historique, texte)
+    return evenement
 
 
 def traiter_mesure(mesure):

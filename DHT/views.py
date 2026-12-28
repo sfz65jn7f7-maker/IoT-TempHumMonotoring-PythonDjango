@@ -10,6 +10,7 @@ from django.http import HttpResponse, JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.http import HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 from rest_framework import generics
@@ -136,11 +137,20 @@ def incidents_page(request):
         return HttpResponseForbidden("Profil requis")
     journaliser("page", "Ouverture : tableau de suivi des incidents")
     incidents = Incident.objects.order_by("-start_at")
+    discussion = None
+    messages_discussion = []
+    discussion_id = request.GET.get("discussion")
+    if discussion_id:
+        discussion = Incident.objects.filter(pk=discussion_id).first()
+        if discussion is not None:
+            messages_discussion = discussion.messages.select_related("auteur").all()
     return render(request, "DHT/incidents.html", {
         "incidents": incidents,
         "profil": profil,
         "ouverts": incidents.filter(is_open=True).count(),
         "clotures": incidents.filter(is_open=False).count(),
+        "discussion": discussion,
+        "messages_discussion": messages_discussion,
         **_contexte(),
     })
 
@@ -292,6 +302,8 @@ def message_incident(request, pk):
     if texte:
         MessageIncident.objects.create(incident=incident, auteur=request.user, texte=texte)
         journaliser_audit("MESSAGE", texte[:500], acteur=request.user, incident=incident)
+    if request.POST.get("retour") == "suivi":
+        return redirect(f"{reverse('incidents')}?discussion={incident.pk}")
     return redirect("incident_detail", pk=pk)
 
 

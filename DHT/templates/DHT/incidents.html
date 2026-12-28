@@ -12,6 +12,25 @@
   </form>
 </div>
 
+{% if discussion %}
+<div class="box" id="discussion">
+  <div class="outils" style="max-width:none;margin:0 0 12px;">
+    <h2 style="margin:0;">Discussion opérateurs — incident #{{ discussion.id }}</h2>
+    <span class="espace"></span>
+    <a class="btn secondary petit" href="{% url 'incidents' %}">Fermer</a>
+  </div>
+  {% for message in messages_discussion %}
+    <p><b>{{ message.auteur.username|default:"Utilisateur supprimé" }}</b> — {{ message.cree_a|date:"d/m/Y H:i:s" }}<br>{{ message.texte }}</p>
+  {% empty %}<p>Aucun message.</p>{% endfor %}
+  <form method="post" action="{% url 'message_incident' discussion.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="retour" value="suivi">
+    <textarea name="texte" required placeholder="Votre message à tous les opérateurs" style="width:100%;min-height:80px;margin:8px 0;padding:10px;font-size:16px;border:1px solid var(--bord);border-radius:8px;background:var(--carte);color:var(--texte);"></textarea>
+    <button class="btn" type="submit">Envoyer</button>
+  </form>
+</div>
+{% endif %}
+
 <div class="box">
   <p>Utilisateur : {{ request.user.get_full_name|default:request.user.username }} — {{ profil.get_role_display }}</p>
   <p>Correspondance : Opérateur 1 — TECH / Technical Fridge Manager · Opérateur 2 — MANAGER / Fridge Manager · Opérateur 3 — CEO / CEO</p>
@@ -21,7 +40,7 @@
       <thead>
         <tr>
           <th>ID</th><th>Début</th><th>Fin</th><th>État</th><th>Compteur</th><th>Max Temp</th>
-          <th>Op1 / TECH<br>ACK</th><th>Op2 / MANAGER<br>ACK</th><th>Op3 / CEO<br>ACK</th><th>Commentaires</th>
+          <th>Op1 / TECH<br>ACK</th><th>Op2 / MANAGER<br>ACK</th><th>Op3 / CEO<br>ACK</th><th>Commentaires</th><th>Discussion</th>
         </tr>
       </thead>
       <tbody>
@@ -37,10 +56,11 @@
           <td>{{ i.op2_ack|yesno:"Oui,Non" }}</td>
           <td>{{ i.op3_ack|yesno:"Oui,Non" }}</td>
           <td>{{ i.op1_comment }} | {{ i.op2_comment }} | {{ i.op3_comment }}</td>
+          <td><a href="{% url 'incidents' %}?discussion={{ i.id }}#discussion">Accéder</a></td>
         </tr>
         {% if i.is_open %}
           {% if not i.op1_ack and profil.role == "TECH" or not i.op2_ack and profil.role == "MANAGER" or not i.op3_ack and profil.role == "CEO" %}
-          <tr><td colspan="10">
+          <tr><td colspan="11">
             <form method="post" action="{% url 'ack' i.pk %}">
               {% csrf_token %}
               <textarea name="message" placeholder="Votre commentaire"></textarea>
@@ -50,7 +70,7 @@
           {% endif %}
         {% endif %}
       {% empty %}
-        <tr><td colspan="10">Aucun incident.</td></tr>
+        <tr><td colspan="11">Aucun incident.</td></tr>
       {% endfor %}
       </tbody>
     </table>
