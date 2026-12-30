@@ -1,6 +1,7 @@
 from django.urls import path
 from django.contrib.auth import views as auth_views
 from . import views
+from .capteur_api import recevoir_mesure
 
 urlpatterns = [
     path("login/", auth_views.LoginView.as_view(template_name="login.html"), name="login"),
@@ -40,4 +41,5 @@ urlpatterns = [
     path("api/journal/", views.journal, name="journal"),
     path("api/historique/", views.historique_liste, name="historique_liste"),
     path("api/historique/vider/", views.historique_vider, name="historique_vider"),
+    path("api/capteur/", recevoir_mesure, name="capteur"),
 ]
